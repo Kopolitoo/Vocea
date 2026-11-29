@@ -211,3 +211,15 @@ Micro → Silero VAD (fin de phrase après 450 ms de silence)
    Automation, numéros affichés en cas d'ambiguïté.
 3. Commandes avec listes (« ouvre <dossier> ») pour couvrir plus de commandes Dragon.
 4. Collecte des corrections → fine-tuning LoRA de Whisper sur votre voix.
+
+## Contribuer
+
+Un problème, un mot mal reconnu, une idée ? Ouvrez une
+[issue](https://github.com/Kopolitoo/Vocea/issues/new/choose), en français ou en
+anglais. Ne collez jamais un journal entier : il contient tout ce que vous avez dicté.
+
+## Licence
+
+Vocea est sous licence [MIT](LICENSE). Les modèles de reconnaissance
+(Whisper, Vosk, Silero VAD) sont téléchargés à l'installation et gardent leurs
+propres licences.
