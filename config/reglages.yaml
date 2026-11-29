@@ -1,0 +1,117 @@
+# Réglages de Vocea. Les modifications sont prises en compte automatiquement
+# (sauf la section « reconnaissance » et le micro : relancer Vocea).
+
+reconnaissance:
+  modele: large-v3            # large-v3 : ~2x moins d'erreurs sur votre voix (lecture du 27/11), ~0,55 s/phrase
+                              # large-v3-turbo : 2x plus rapide (~0,28 s) mais moins précis
+  peripherique: cuda          # cuda (carte graphique) ou cpu
+  precision: int8_float16     # float16 = un peu plus précis, plus de VRAM
+  taille_faisceau: 5          # 1 = plus rapide, 5 = plus précis
+  langue: fr
+  mots_favoris_max: 60        # nombre de mots du vocabulaire envoyés à Whisper
+
+micro:
+  peripherique: TONOR         # null = micro par défaut de Windows, sinon une partie du nom (voir lister_micros.bat)
+
+detection_parole:
+  seuil: 0.5                  # sensibilité (0 à 1) : plus haut = moins sensible au bruit
+  silence_fin_ms: 450         # silence qui marque la fin d'une phrase (plus court = plus réactif)
+  preroll_ms: 250
+  duree_min_ms: 150
+  duree_max_s: 30
+  voix_min_dictee_ms: 250     # en dessous (bruit bref : ventre, clavier…), pas de dictée ; les commandes restent possibles
+
+commandes:
+  modele_vosk: vosk-model-small-fr-0.22
+  confiance_min: 0.80         # confiance minimale pour accepter une commande reconnue par Vosk
+  duree_max_s: 4.0            # au-delà, une prise de parole est forcément de la dictée
+  seuil_flou: 90              # tolérance de la reconnaissance des commandes via Whisper (0-100)
+  mots_max: 6
+
+# Commandes intégrées (toujours disponibles). Plusieurs formulations possibles.
+commandes_systeme:
+  reveil: ["au travail"]
+  repos: ["au repos"]
+  effacer: ["efface ça", "supprime ça"]
+  enregistrer_macro: ["enregistre une macro"]
+  fin_macro: ["fin de macro"]
+  rejouer_macro: ["rejoue la macro"]
+  recharger: ["recharge la configuration"]
+  apprendre: ["apprends un mot", "apprendre un mot"]   # ouvre « Apprendre une prononciation »
+  agrandir: ["agrandir la fenêtre", "agrandis la fenêtre"]   # agrandit / restaure la fenêtre active
+  reduire: ["réduire la fenêtre", "réduis la fenêtre", "minimise la fenêtre", "minimiser la fenêtre"]
+  fenetre_suivante: ["fenêtre suivante"]
+  fenetre_precedente: ["fenêtre précédente"]
+  bureau: ["afficher le bureau", "affiche le bureau"]
+  fermer_fenetre: ["fermer la fenêtre", "ferme la fenêtre"]            # comme la croix
+  quitter_application: ["quitter l'application", "quitte l'application"]   # toutes ses fenêtres
+  # Arrêt / redémarrage : demandent « je confirme » dans les 10 s, puis Windows attend encore 10 s
+  # (« annule l'arrêt » pour annuler pendant ce délai)
+  arreter_pc: ["arrête l'ordinateur", "arrêter l'ordinateur", "arrêtez l'ordinateur", "éteins l'ordinateur", "éteindre l'ordinateur"]
+  redemarrer_pc: ["redémarre l'ordinateur", "redémarrer l'ordinateur", "redémarrez l'ordinateur"]
+  confirmer: ["je confirme", "confirmer"]
+  annuler_arret: ["annule l'arrêt", "annuler l'arrêt"]
+
+texte:
+  injection: presse_papiers   # presse_papiers (fiable : collage, presse-papiers restauré, hors historique Win+V)
+                              # | frappe (touche par touche) | auto (frappe sauf au-delà du seuil)
+  seuil_presse_papiers: 300
+  typographie_fr: true        # espace avant ; : ! ? et dans les « guillemets »
+  espace_insecable: false     # true = espace fine insécable plutôt qu'une espace normale
+  point_final: intelligent    # intelligent : le point que Whisper met à chaque pause n'est ajouté que si la pause dure
+                              # | garder | retirer
+  pause_fin_phrase_ms: 1200   # pause (en ms) au-delà de laquelle la phrase est considérée finie
+  ponctuation_auto: aucune     # ponctuation de fin ajoutée par Whisper : toute | sans_exclamation (« ! » -> « . »)
+                              # | aucune (vous dictez votre ponctuation, comme avec Dragon)
+  nombres: chiffres           # chiffres (« vingt-deux » -> 22, « troisième » -> 3e, « zéro six douze » -> 06 12)
+                              # | lettres (tels que Whisper les écrit)
+  separateur_decimal: "."     # "." -> 27.8 ; "," -> 27,8 (aussi « 2600 euros 80 » -> 2600.80 euros)
+  # Ces réglages sont aussi dans le menu de l'icône → Réglages rapides.
+  point_final_dicte: ["point"]   # dit en fin de phrase -> « . »
+  # Ponctuation dictée en plus de celle par défaut (virgule, point à la ligne, à la ligne,
+  # nouveau paragraphe, point d'interrogation, ouvrez les guillemets…). Mettre "" pour désactiver.
+  ponctuation_dictee:
+    "arobase": "@"
+
+# Réglages par application (nom du programme en minuscules).
+#   retour_ligne : touche envoyée pour « à la ligne » (shift+enter dans les messageries,
+#                  où Entrée envoie le message)
+#   mode : code -> pas de typographie française ni de point final, formateurs actifs
+#   injection : forcer frappe ou presse_papiers pour cette application
+applications:
+  claude.exe:    { retour_ligne: shift+enter }
+  whatsapp.exe:  { retour_ligne: shift+enter }
+  discord.exe:   { retour_ligne: shift+enter }
+  slack.exe:     { retour_ligne: shift+enter }
+  ms-teams.exe:  { retour_ligne: shift+enter }
+  code.exe:      { mode: code }
+  cursor.exe:    { mode: code }
+  idea64.exe:    { mode: code }
+  pycharm64.exe: { mode: code }
+  devenv.exe:    { mode: code }
+  windowsterminal.exe: { mode: code }
+  putty.exe:     { mode: code, injection: frappe }   # Ctrl+V ne colle pas dans PuTTY
+
+demarrage:
+  etat: actif                 # actif | repos
+
+macros:
+  vitesse: 1.0                # 2.0 = rejoue deux fois plus vite
+
+interface:
+  ascenseur: 36               # largeur des ascenseurs des listes (points) ; grand pour la poursuite oculaire
+  fleche_menu: 28             # largeur de la flèche des menus déroulants (points)
+
+vignette:                     # petit cadre qui montre le dernier texte / la dernière commande compris
+  y: 1908
+  x: 3617
+  afficher: true
+  duree_s: 4                  # secondes d'affichage ; 0 = toujours affichée
+  opacite: 0.93
+  # x et y : position (déplacez la vignette à la souris, elle s'en souvient)
+
+diagnostic:
+  audio: false                # true : chaque prise de parole est enregistrée dans data/diagnostic (son + texte)
+
+sons: true                    # bips au passage au travail / au repos
+journal_texte: true           # écrit le texte reconnu dans logs/vocea.log

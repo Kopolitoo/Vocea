@@ -1,0 +1,62 @@
+# Texte de la lecture guidée (menu de l'icône → Lecture guidée…).
+# Une phrase par ligne :   texte à lire   |   texte attendu (facultatif)
+# - Sans « | », le texte attendu est le texte à lire.
+# - {commande} dans le texte attendu = commande que Vocea doit reconnaître (rien n'est exécuté pendant la lecture).
+# - Les lignes qui commencent par # sont ignorées. Modifiez librement.
+
+# --- Échauffement
+Bonjour, je teste la reconnaissance vocale de Vocea.
+Pendant que le programme compile, je relis les notes de la réunion et je prépare la liste des tâches pour demain.
+
+# --- et / est
+Il est parti et elle est restée à la maison.
+C'est simple et efficace, et c'est rapide.
+Le chat de mes voisins est noir et blanc et il est gentil.
+
+# --- infinitif, deuxième personne, participe, imparfait
+Je dois ajouter une issue et corriger le bug avant ce soir.
+Il faut retirer cette erreur puis tester la nouvelle version.
+Je préfère l'infinitif : envoyer le rapport, vérifier les chiffres, valider le devis.
+Vous ajoutez une ligne, vous retirez une colonne et vous enregistrez.
+Hier, il mangeait quand j'ai appelé ; il a mangé trop vite.
+J'ai terminé le travail et je l'ai envoyé à l'équipe.
+
+# --- homophones
+Ses amis se sont promis de passer chez ces voisins.
+Ce matin, il s'est levé tôt et ce n'est pas fini.
+Ils ont dit qu'on irait où tu voudras, ou bien ailleurs.
+Il a laissé son sac à côté de la porte.
+Leur fils leur a donné leurs clés.
+Quand il viendra, quant à moi, je serai prêt.
+Il peut venir un peu plus tard s'il le peut.
+Je ne sais pas si c'est vrai, mais c'est possible.
+
+# --- vocabulaire technique et anglais
+Je vais faire un commit puis ouvrir une pull request sur GitHub.
+Le composant React utilise useState et useEffect.
+J'ai installé Python, Node et Docker sur mon PC.
+Je modélise une pièce dans Tinkercad pour mon bras robotique Arduino.
+Le schéma est dans Fritzing et l'image vient de ComfyUI.
+Le script Python lit un fichier JSON et renvoie une erreur 404.
+
+# --- nombres et dates
+Le rendez-vous est le 3 décembre 2026 à 14 h 30. | Le rendez-vous est le 3 décembre 2026 à 14h30.
+Ça coûte 49,90 euros, soit environ 15 % de moins.
+La version 2.4.1 corrige trois bugs et ajoute deux fonctions.
+
+# --- ponctuation dictée
+Bonjour virgule comment vas-tu point d'interrogation | Bonjour, comment vas-tu ?
+Merci beaucoup point à la ligne à bientôt | Merci beaucoup.\nÀ bientôt
+Il a dit ouvrez les guillemets d'accord fermez les guillemets | Il a dit « d'accord »
+C'est incroyable point d'exclamation | C'est incroyable !
+
+# --- commandes (rien n'est exécuté pendant la lecture)
+Tapez entrée | {tapez entrée}
+Copie ça | {copie ça}
+Pixel notif | {pixel notif}
+Efface ça | {efface ça}
+Copie ça, colle ça | {copie ça}{colle ça}
+Voilà, tapez entrée | Voilà{tapez entrée}
+
+# --- pour finir
+Il a fallu que j'articule lentement pour être compris, mais maintenant ça va mieux.

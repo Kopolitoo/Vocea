@@ -1,0 +1,12 @@
+﻿faster-whisper>=1.2
+nvidia-cublas-cu12
+nvidia-cudnn-cu12
+sounddevice
+numpy
+vosk
+pystray
+pillow
+pynput>=1.8
+pyyaml
+rapidfuzz
+pyperclip

@@ -1,0 +1,67 @@
+{
+ "source": "Voix",
+ "note": "glissement vers le haut (adapté de scrcpy)",
+ "coordonnees": "physiques",
+ "fenetres": [
+  {
+   "exe": "QtScrcpy",
+   "classe": "Qt5152QWindowIcon",
+   "titre_contient": "Phone-"
+  }
+ ],
+ "evenements": [
+  {
+   "t": 0.0,
+   "type": "click",
+   "button": "left",
+   "pressed": true,
+   "x": 454,
+   "y": 1800,
+   "fen": 0
+  },
+  {
+   "t": 0.02,
+   "type": "move",
+   "x": 454,
+   "y": 1500,
+   "fen": 0
+  },
+  {
+   "t": 0.04,
+   "type": "move",
+   "x": 454,
+   "y": 1100,
+   "fen": 0
+  },
+  {
+   "t": 0.06,
+   "type": "move",
+   "x": 454,
+   "y": 700,
+   "fen": 0
+  },
+  {
+   "t": 0.08,
+   "type": "move",
+   "x": 454,
+   "y": 350,
+   "fen": 0
+  },
+  {
+   "t": 0.1,
+   "type": "move",
+   "x": 454,
+   "y": 200,
+   "fen": 0
+  },
+  {
+   "t": 0.15,
+   "type": "click",
+   "button": "left",
+   "pressed": false,
+   "x": 454,
+   "y": 200,
+   "fen": 0
+  }
+ ]
+}

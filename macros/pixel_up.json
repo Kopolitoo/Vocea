@@ -1,0 +1,207 @@
+{
+ "source": "Voix",
+ "note": "« pixel bas » inversé (adapté de TightVNC)",
+ "coordonnees": "physiques",
+ "fenetres": [
+  {
+   "exe": "QtScrcpy",
+   "classe": "Qt5152QWindowIcon",
+   "titre_contient": "Phone-"
+  }
+ ],
+ "evenements": [
+  {
+   "t": 0.0,
+   "x": 429,
+   "y": 381,
+   "fen": 0,
+   "type": "click",
+   "button": "left",
+   "pressed": true
+  },
+  {
+   "t": 0.156,
+   "x": 429,
+   "y": 381,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.172,
+   "x": 429,
+   "y": 382,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.219,
+   "x": 429,
+   "y": 383,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.219,
+   "x": 429,
+   "y": 419,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.234,
+   "x": 429,
+   "y": 484,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.25,
+   "x": 429,
+   "y": 583,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.281,
+   "x": 429,
+   "y": 646,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.297,
+   "x": 429,
+   "y": 709,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.312,
+   "x": 429,
+   "y": 772,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.328,
+   "x": 429,
+   "y": 836,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.344,
+   "x": 429,
+   "y": 898,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.359,
+   "x": 428,
+   "y": 963,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.375,
+   "x": 428,
+   "y": 1027,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.391,
+   "x": 428,
+   "y": 1092,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.406,
+   "x": 428,
+   "y": 1154,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.422,
+   "x": 428,
+   "y": 1217,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.437,
+   "x": 428,
+   "y": 1281,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.453,
+   "x": 428,
+   "y": 1344,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.469,
+   "x": 427,
+   "y": 1409,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.484,
+   "x": 427,
+   "y": 1472,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.5,
+   "x": 427,
+   "y": 1535,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.516,
+   "x": 427,
+   "y": 1598,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.531,
+   "x": 427,
+   "y": 1662,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.625,
+   "x": 427,
+   "y": 1724,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.641,
+   "x": 427,
+   "y": 1725,
+   "fen": 0,
+   "type": "move"
+  },
+  {
+   "t": 0.75,
+   "x": 427,
+   "y": 1726,
+   "fen": 0,
+   "type": "click",
+   "button": "left",
+   "pressed": false
+  }
+ ]
+}

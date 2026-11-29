@@ -1,0 +1,22 @@
+# Environnement Python (réinstallé par installer.ps1)
+.venv/
+.python/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Modèles téléchargés (gros fichiers, réinstallés par installer.ps1)
+models/
+
+# Données personnelles : jamais dans le dépôt
+# - enregistrements de la voix, lectures guidées, sauvegardes ;
+# - journal (contient le texte dicté) ;
+# - export brut de Dragon (peut contenir des mots de passe).
+data/
+logs/
+*.log
+dragon/
+config/import_dragon_rapport.txt
+
+# Fichiers Claude propres à la machine
+.claude/settings.local.json

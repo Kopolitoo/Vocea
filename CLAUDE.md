@@ -1,0 +1,55 @@
+# Notes pour Claude — Vocea
+
+Vocea : dictée et commandes vocales en français, 100 % locales, qui remplacent Dragon.
+Le fonctionnement et les commandes sont décrits dans `README.md` (à garder à jour avec le code).
+
+## Pour qui, et ce que ça implique
+
+Le propriétaire du projet a la maladie de Charcot (SLA). Vocea (la voix) et Prunel (le suivi
+du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ordinateur.
+- Ses messages sont dictés : lire à travers les erreurs de reconnaissance.
+- Sa voix est souvent plus faible le soir : rester tolérant (seuils, variantes, alias).
+- Interfaces : grandes cibles, barres de défilement et flèches larges (clic au regard).
+- Toute confirmation doit marcher à la voix **et** avec un gros bouton.
+- Ne jamais casser la dictée : c'est son clavier. Une régression le bloque.
+
+## Langue et code
+
+- Conversations, commentaires, noms de fichiers et textes d'interface : **français**.
+- Python 3.12, environnement dans `.venv` (installé par `installer.ps1`, Python dans `.python`).
+- Pas de nouvelle dépendance sans demander (ajouter dans `requirements.txt`).
+- Rien ne sort de la machine : pas de service en ligne, modèles dans `models/`.
+
+## Architecture (dossier `vocea/`)
+
+- `__main__.py` : point d'entrée (`python -m vocea [--console] [--micros]`).
+- `engine.py` : boucle principale. Micro → Silero VAD → Vosk (commandes courtes,
+  grammaire) ou Whisper (`faster-whisper`, GPU) → commande ou texte tapé.
+- `audio.py`, `asr.py` : capture et reconnaissance. `textproc.py`, `nombres.py` : mise en forme.
+- `commands.py`, `lists.py`, `actions.py`, `macros.py` : commandes, listes intégrées, actions.
+- `config.py` : fichiers YAML de `config/`, rechargés à chaud.
+- `winapi.py` : appels Windows (frappe Unicode, fenêtres, instance unique).
+- `tray.py`, `ui.py`, `editor.py`/`editor_model.py`, `learn*.py`, `reading_ui.py`,
+  `overlay.py`, `confirm_ui.py` : icône et fenêtres (Tk).
+- `dragon_import.py` : import du vocabulaire et des commandes Dragon (.txt, .xml, .dat).
+- `evaluation.py` : analyse des lectures guidées (taux d'erreur).
+
+## Travailler
+
+- **Lire `logs/vocea.log` avant de deviner** la cause d'une erreur de reconnaissance.
+- Méthode : écrire ou adapter un test, corriger, relancer les tests.
+- Tests : `.venv\Scripts\python.exe -m pytest tests` (les tests `*_reel.py`, `bout_en_bout`
+  et `demarrage` demandent des fichiers WAV ou le GPU : voir `README.md`).
+- Lancer pour essayer : `lancer_console.bat` (journal visible). Une seule instance à la fois :
+  arrêter Vocea avant de relancer.
+- Toujours dire ce qui n'a pas été testé, ne jamais promettre un comportement non vérifié.
+- Feuille de route : en bas de `README.md`. Une étape par commit (ou par branche).
+
+## Données personnelles (jamais dans git)
+
+Le dépôt `github.com/Kopolitoo/Vocea` est privé, mais ces fichiers restent hors de git
+(voir `.gitignore`) :
+- `data/` : enregistrements de sa voix et lectures guidées.
+- `logs/` : contient le texte dicté.
+- `dragon/` : export brut de Dragon, peut contenir des mots de passe.
+- Ne jamais écrire en clair un mot de passe ou un numéro sensible dans une commande importée.

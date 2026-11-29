@@ -1,0 +1,741 @@
+"""Chef d'orchestre : micro -> commande ou dictée -> action dans Windows."""
+from __future__ import annotations
+
+import logging
+import re
+import threading
+import time
+
+import sounddevice as sd
+
+from . import winapi
+from .actions import ActionRunner, insert_text
+from .asr import Transcriber
+from .audio import AudioListener
+from . import actions as actions_mod
+from . import sounds
+from . import lists
+from .commands import VoskGrammar, match_text, split_commands
+from .config import MODELS_DIR, Config, normalize_phrase
+from .macros import MacroError, MacroRecorder, play_macro
+from .textproc import TextProcessor
+
+log = logging.getLogger(__name__)
+
+LOADING, ACTIVE, ASLEEP, ERROR = "chargement", "actif", "repos", "erreur"
+
+
+_VOWELS = re.compile(r"[aeiouyàâäéèêëîïôöùûüœæ]+", re.IGNORECASE)
+MIN_MS_PER_SYLLABLE = 60     # personne ne parle plus vite que ~16 syllabes/s
+
+
+def plausible_duration(phrase: str, voice_ms) -> bool:
+    """Vosk « entend » parfois une longue commande sur un mot bref (« les » -> « touche guillemet »)."""
+    if voice_ms is None:
+        return True
+    syllables = max(1, len(_VOWELS.findall(phrase)))
+    return voice_ms >= MIN_MS_PER_SYLLABLE * syllables
+
+
+class Engine:
+    def __init__(self, cfg: Config) -> None:
+        self.cfg = cfg
+        self.state = LOADING
+        self.muted = False
+        self.error: str | None = None
+        self.last_heard = ""
+        self._listeners: list = []
+        self.asr: Transcriber | None = None
+        self.vosk: VoskGrammar | None = None
+        self.text: TextProcessor | None = None
+        self.audio: AudioListener | None = None
+        self.recorder = MacroRecorder()
+        self.runner = ActionRunner(self)
+        # contexte de saisie (pour espaces / majuscules / « efface ça »)
+        self.ctx_hwnd = 0
+        self.ctx_history = ""
+        self.last_inserted = ""
+        self._lock = threading.RLock()
+        self._learn_cb = None            # apprentissage de prononciation en cours
+        self._pending = None             # point final retenu : {"hwnd", "fin_voix"}
+        self._recent: list[tuple[float, str]] = []   # dernières phrases dictées (anti-répétition)
+        self.ui_hooks: dict = {}         # actions d'interface (ex. ouvrir la fenêtre d'apprentissage)
+        self.display_listeners: list = []   # vignette : (genre, texte) à chaque événement
+        self.apps = lists.AppIndex()     # programmes pour « ouvrir … »
+        self._list_phrases: dict = {}
+        self._apps_refreshed = 0.0
+
+    # -- état et notifications -------------------------------------------
+    def add_listener(self, cb) -> None:
+        self._listeners.append(cb)
+
+    def _notify(self) -> None:
+        for cb in list(self._listeners):
+            try:
+                cb(self)
+            except Exception:
+                log.exception("Erreur de notification")
+
+    def _show(self, kind: str, text: str) -> None:
+        """Annonce un événement à la vignette. kind : texte | commande | ignore | etat."""
+        for cb in list(self.display_listeners):
+            try:
+                cb(kind, text)
+            except Exception:
+                log.exception("Vignette")
+
+    def _sound(self, kind: str) -> None:
+        if self.cfg.settings.get("sons", True):
+            sounds.play(kind)
+
+    def _beep(self, freq: int, ms: int) -> None:      # compatibilité : son d'erreur ou de macro
+        self._sound("erreur" if freq < 400 else "macro")
+
+    def set_state(self, state: str) -> None:
+        if state == self.state:
+            return
+        self.state = state
+        log.info("État : %s", state)
+        if state == ACTIVE:
+            self._sound("actif")
+            self._show("etat", "Au travail")
+        elif state == ASLEEP:
+            self._sound("repos")
+            self._show("etat", "Au repos")
+        self._notify()
+
+    def set_muted(self, muted: bool) -> None:
+        changed = muted != self.muted
+        self.muted = muted
+        if self.audio:
+            (self.audio.stop if muted else self.audio.start)()
+        log.info("Micro %s", "coupé" if muted else "activé")
+        if changed:
+            self._sound("micro_off" if muted else "micro_on")
+            self._show("etat", "Micro coupé" if muted else "Micro activé")
+        self._notify()
+
+    def toggle_mute(self) -> None:
+        self.set_muted(not self.muted)
+
+    # -- démarrage -------------------------------------------------------
+    def start(self) -> None:
+        threading.Thread(target=self._boot, name="demarrage", daemon=True).start()
+
+    def _mic_device(self):
+        dev = self.cfg.section("micro").get("peripherique")
+        if dev is None or dev == "":
+            return None
+        if isinstance(dev, int):
+            return dev
+        for i, d in enumerate(sd.query_devices()):
+            if d["max_input_channels"] > 0 and str(dev).lower() in d["name"].lower():
+                return i
+        log.warning("Micro « %s » introuvable, utilisation du micro par défaut", dev)
+        return None
+
+    def _boot(self) -> None:
+        try:
+            self.asr = Transcriber(self.cfg.section("reconnaissance"))
+            self.asr.load()
+            vosk_dir = MODELS_DIR / self.cfg.section("commandes").get("modele_vosk", "vosk-model-small-fr-0.22")
+            self.vosk = VoskGrammar(vosk_dir)
+            self.text = TextProcessor(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
+            self._rebuild_grammar()
+            self.audio = AudioListener(self.cfg.section("detection_parole"), device=self._mic_device())
+            if not self.muted:
+                self.audio.start()
+            for target, name in ((self._process_loop, "traitement"), (self._watch_loop, "surveillance")):
+                threading.Thread(target=target, name=name, daemon=True).start()
+            self._start_input_watch()
+            self._refresh_apps()
+            self._apps_refreshed = time.time()
+            self.state = ASLEEP if self.cfg.section("demarrage").get("etat") == "repos" else ACTIVE
+            log.info("Prêt (%s)", self.state)
+            self._sound("pret")
+        except Exception as e:
+            log.exception("Échec du démarrage")
+            self.error = str(e)
+            self.state = ERROR
+        self._notify()
+
+    def _rebuild_grammar(self) -> None:
+        sysmap = self.cfg.system_phrases()
+        wake = {p for p, a in sysmap.items() if a == "reveil"}
+        self._list_phrases = lists.vosk_phrases()      # « tape entrée », « taper un trait »…
+        # ordre de priorité : commandes de Vocea, vos commandes, ponctuation dictée, puis les listes
+        punct = sorted(self.text.vosk_punct) if self.text is not None else []
+        ordered = list(sysmap) + sorted(self.cfg.all_command_phrases()) + punct + list(self._list_phrases)
+        self.vosk.build(ordered, wake)
+
+    def _refresh_apps(self) -> None:
+        threading.Thread(target=self.apps.refresh, name="programmes", daemon=True).start()
+
+    def _insert_punct(self, phrase: str, hwnd: int, exe: str) -> None:
+        """Ponctuation dite seule : insérée avec les bons espaces selon ce qui précède."""
+        from .textproc import ALONE_ONLY
+        code_mode = self.cfg.app_settings(exe).get("mode") == "code"
+        prev, space_before = self._prev(hwnd)
+        sym = ALONE_ONLY.get(normalize_phrase(phrase))
+        if sym == '"':
+            # guillemet droit : ouvrant ou fermant selon le nombre déjà tapé dans cette fenêtre
+            history = self.ctx_history if hwnd and hwnd == self.ctx_hwnd else ""
+            if history.count('"') % 2 == 0:
+                glue = prev is None or space_before or prev.isspace() or prev in "([{«"
+                out = '"' if glue else ' "'
+            else:
+                out = '"'
+        elif sym:
+            out = self.text._join(prev, sym, code_mode, space_before=space_before)
+        else:
+            out = self.text.process(phrase, prev, code_mode=code_mode, space_before=space_before)
+        out = self._with_trailing_space(out, hwnd)
+        if out:
+            self._drop_typed_space(out, space_before)
+            self.insert(out, hwnd, exe)
+            self.last_inserted = out
+        self.last_heard = phrase
+        self._show("texte", out.strip() or phrase)
+        self._notify()
+
+    def _run_list(self, steps: list[dict], label: str) -> None:
+        """Exécute une commande à liste (« taper … ») : texte inséré ou touches."""
+        log.info("Commande à liste : %s -> %s", label, steps)
+        self._show("commande", label)
+        self.last_heard = label
+        inserted = self.runner.run(steps)
+        self.last_inserted = inserted
+        if not inserted:
+            self._context_after_command(steps)
+        self._notify()
+
+    def _open_program(self, spoken: str) -> bool:
+        entry = self.apps.find(spoken)
+        if entry is None:                     # peut-être ajouté au bureau depuis : on relit le bureau
+            self.apps.refresh_desktop()
+            entry = self.apps.find(spoken)
+        if entry is None:
+            log.info("« ouvrir %s » : aucun programme ni élément du bureau correspondant", spoken)
+            return False
+        log.info("Ouvrir « %s » -> %s", spoken, entry["nom"])
+        self.last_heard = f"ouvrir {entry['nom']}"
+        self._show("commande", self.last_heard)
+        try:
+            self.apps.launch(entry)
+        except Exception:
+            log.exception("Lancement de %s", entry["nom"])
+            self._beep(300, 250)
+        self.reset_context()
+        self._notify()
+        return True
+
+    def _apply_config(self) -> None:
+        with self._lock:
+            self.text.update(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
+            self._rebuild_grammar()
+            self.audio.segmenter.update(self.cfg.section("detection_parole"))
+
+    def _watch_loop(self) -> None:
+        while True:
+            time.sleep(1.5)
+            try:
+                if self.cfg.reload_if_changed():
+                    self._apply_config()
+                    log.info("Configuration rechargée")
+                if time.time() - self._apps_refreshed > 1800:     # nouveaux programmes installés
+                    self._apps_refreshed = time.time()
+                    self._refresh_apps()
+            except Exception:
+                log.exception("Rechargement de la configuration impossible")
+
+    def _start_input_watch(self) -> None:
+        """Un vrai clic ou une vraie frappe déplace le curseur : on oublie le contexte."""
+        from pynput import keyboard, mouse
+
+        def on_click(x, y, button, pressed, *args):
+            if pressed and not (args and args[0]):
+                self.reset_context()
+
+        def on_press(key, *args):
+            if not (args and args[0]):  # args[0] = injected (événement simulé)
+                self.reset_context()
+
+        mouse.Listener(on_click=on_click).start()
+        keyboard.Listener(on_press=on_press).start()
+
+    # -- contexte de saisie ------------------------------------------------
+    def reset_context(self) -> None:
+        self.ctx_hwnd = 0
+        self.ctx_history = ""
+        self._pending = None
+
+    # -- point final retenu ------------------------------------------------
+    # Whisper met un point à chaque pause. On ne tape pas ce point tout de suite :
+    # si vous reprenez vite, la phrase continue ; si la pause dure, il est ajouté.
+    def _pause_s(self) -> float:
+        return float(self.cfg.section("texte").get("pause_fin_phrase_ms", 1200)) / 1000
+
+    def _commit_pending(self) -> None:
+        p, self._pending = self._pending, None
+        if p and winapi.foreground_window() == p["hwnd"] == self.ctx_hwnd:
+            self.insert(".", p["hwnd"])
+            self.last_inserted += "."
+
+    def _check_pending(self) -> None:
+        p = self._pending
+        if p and not (self.audio and self.audio.speaking) and time.time() - p["fin_voix"] >= self._pause_s():
+            with self._lock:
+                if self._pending is p:
+                    self._commit_pending()
+
+    def _resolve_pending(self, seg_len_s: float, info: dict | None) -> None:
+        """Nouvelle prise de parole : la pause qui la précède était-elle une fin de phrase ?"""
+        p = self._pending
+        if not p:
+            return
+        vad = self.cfg.section("detection_parole")
+        now = (info or {}).get("fin", time.time())
+        debut_voix = now - seg_len_s + float(vad.get("preroll_ms", 250)) / 1000
+        if debut_voix - p["fin_voix"] >= self._pause_s():
+            self._commit_pending()
+        else:
+            self._pending = None   # la phrase continue : pas de point
+
+    def _prev(self, hwnd: int) -> tuple[str | None, bool]:
+        """(dernier caractère hors espace finale, espace déjà tapée après lui ?)"""
+        if hwnd and hwnd == self.ctx_hwnd and self.ctx_history:
+            h = self.ctx_history
+            if h.endswith(" ") and len(h) > 1 and not h[-2].isspace():
+                return h[-2], True
+            return h[-1], False
+        return None, False
+
+    def _prev_char(self, hwnd: int) -> str | None:
+        return self._prev(hwnd)[0]
+
+    def _drop_typed_space(self, out: str, space_before: bool) -> None:
+        """« "oui" » suivi de « point » : l'espace tapée d'avance est retirée avant « . , ) … »."""
+        if space_before and out[:1] in ".,)]}…":
+            winapi.press_combo("backspace")
+            self.ctx_history = self.ctx_history[:-1]
+
+    def _with_trailing_space(self, out: str, hwnd: int) -> str:
+        """Espace tapée tout de suite après « ; » et après un guillemet fermant."""
+        if out.endswith(";"):
+            return out + " "
+        if out.endswith('"'):
+            history = self.ctx_history if hwnd and hwnd == self.ctx_hwnd else ""
+            if (history + out).count('"') % 2 == 0:      # nombre pair : celui-ci ferme
+                return out + " "
+        return out
+
+    def _prompt(self, hwnd: int) -> str:
+        return self.ctx_history[-200:] if hwnd and hwnd == self.ctx_hwnd else ""
+
+    def insert(self, text: str, hwnd: int | None = None, exe: str | None = None) -> None:
+        if not text:
+            return
+        hwnd = hwnd or winapi.foreground_window()
+        exe = exe if exe is not None else winapi.window_exe(hwnd)
+        app = self.cfg.app_settings(exe)
+        t = self.cfg.section("texte")
+        insert_text(
+            text,
+            method=app.get("injection", t.get("injection", "auto")),
+            newline=app.get("retour_ligne", "enter"),
+            clip_threshold=int(t.get("seuil_presse_papiers", 300)),
+        )
+        if hwnd != self.ctx_hwnd:
+            self.ctx_history = ""
+        self.ctx_hwnd = hwnd
+        self.ctx_history = (self.ctx_history + text)[-400:]
+
+    # -- traitement des prises de parole ------------------------------------
+    def _process_loop(self) -> None:
+        import queue as _q
+        while True:
+            try:
+                seg, info = self.audio.out_queue.get(timeout=0.1)
+            except _q.Empty:
+                try:
+                    self._check_pending()
+                except Exception:
+                    log.exception("Erreur (point final)")
+                continue
+            if self.muted:
+                continue
+            try:
+                with self._lock:
+                    self.handle(seg, info)
+            except Exception:
+                log.exception("Erreur pendant le traitement")
+
+    def handle(self, seg, info: dict | None = None) -> None:
+        info = info or {}
+        dur = len(seg) / 16000
+        ccfg = self.cfg.section("commandes")
+        conf_min = float(ccfg.get("confiance_min", 0.8))
+        fuzzy = float(ccfg.get("seuil_flou", 90))
+        sysmap = self.cfg.system_phrases()
+        c = getattr(self, "_confirm", None)
+        if not c or time.time() > c["jusqua"]:
+            # « je confirme » n'est une commande que si une confirmation est attendue ; sinon c'est du texte
+            sysmap = {p: a for p, a in sysmap.items() if a != "confirmer"}
+        hwnd = winapi.foreground_window()
+        exe = winapi.window_exe(hwnd)
+        cmds = self.cfg.commands_for(exe)
+        t0 = time.perf_counter()
+
+        cb = self._learn_cb
+        if cb is not None:  # apprentissage : on transcrit sans rien taper ni exécuter
+            text, _ = self.asr.transcribe(seg, hotwords=self.cfg.hotwords())
+            log.info("Apprentissage, entendu : %s", text)
+            cb(seg, text)
+            return
+
+        if self.state == ASLEEP:
+            wake = {p for p, a in sysmap.items() if a == "reveil"}
+            phrase, conf = self.vosk.recognize(seg, wake_only=True)
+            if not (phrase in wake and conf >= conf_min) and dur <= 2.5:
+                text, _ = self.asr.transcribe(seg)
+                phrase = match_text(text, wake, fuzzy) or ""
+            if phrase in wake:
+                self.set_state(ACTIVE)
+            return
+        if self.state != ACTIVE:
+            return
+        self._resolve_pending(dur, info)
+
+        # 1) commande rapide via Vosk
+        if dur <= float(ccfg.get("duree_max_s", 4.0)):
+            phrase, conf = self.vosk.recognize(seg)
+            if phrase and conf >= conf_min and not plausible_duration(phrase, info.get("voix_ms")):
+                log.info("Vosk a proposé « %s » (confiance %.2f) : trop peu de voix (%.0f ms), non retenu",
+                         phrase, conf, info.get("voix_ms", 0))
+                conf = 0.0
+            if phrase and conf >= conf_min and phrase not in sysmap and phrase not in cmds \
+                    and phrase in self.text.punct_phrases:
+                log.info("Ponctuation (Vosk %.2f) : %s", conf, phrase)
+                self._diag(seg, info, type="ponctuation", texte=phrase, app=exe)
+                self._insert_punct(phrase, hwnd, exe)
+                return
+            if phrase and conf >= conf_min and phrase not in sysmap and phrase not in cmds \
+                    and phrase in self._list_phrases:
+                self._diag(seg, info, type="commande_vosk", commande=phrase, confiance=conf, app=exe)
+                log.info("Commande à liste (Vosk %.2f, voix %.0f ms) : %s", conf, info.get("voix_ms", 0), phrase)
+                self._run_list(self._list_phrases[phrase], phrase)
+                return
+            if phrase and conf >= conf_min and (phrase in sysmap or phrase in cmds):
+                log.info("Commande (Vosk %.2f, %.0f ms) : %s", conf, (time.perf_counter() - t0) * 1000, phrase)
+                self._diag(seg, info, type="commande_vosk", commande=phrase, confiance=conf, app=exe)
+                self._execute(phrase, sysmap, cmds)
+                return
+            if phrase:
+                log.info("Vosk a proposé « %s » (confiance %.2f) : non retenu", phrase, conf)
+        else:
+            phrase, conf = "", 0.0
+
+        # trop peu de voix réelle (bruit bref) : pas de dictée
+        min_voice = float(self.cfg.section("detection_parole").get("voix_min_dictee_ms", 250))
+        if info.get("voix_ms", 1e9) < min_voice:
+            log.info("Ignoré (bruit, %.0f ms de voix)", info["voix_ms"])
+            self._diag(seg, info, type="bruit", vosk=phrase)
+            return
+
+        # 2) Whisper
+        text, meta = self.asr.transcribe(seg, hotwords=self.cfg.hotwords(), prompt=self._prompt(hwnd))
+        is_punct = normalize_phrase(text) in self.text.punct_phrases   # « point » seul : jamais du bruit
+        hallu = not text or (not is_punct and TextProcessor.is_hallucination(text, meta, info))
+        why = "bruit"
+        if not hallu and self._is_repeat(text, info):
+            hallu, why = True, "répétition"
+        if self.cfg.settings.get("journal_texte", True):
+            log.info("Entendu (%.1f s audio, voix %.0f ms, p=%.2f, %.0f ms)%s : %s", meta["duree_audio"],
+                     info.get("voix_ms", -1), info.get("proba_moy", -1), meta["temps"] * 1000,
+                     f" [ignoré : {why}]" if hallu and text else "", text)
+        self._diag(seg, info, type="whisper", texte=text, ignore=why if hallu else None, vosk=phrase,
+                   vosk_confiance=conf, no_speech=meta.get("no_speech"), logprob=meta.get("logprob"), app=exe)
+        if hallu:
+            if text:
+                self._show("ignore", f"{text}   (ignoré : {why})")
+            return
+        self.last_heard = text
+
+        # 3) commande(s) reconnue(s) dans le texte de Whisper (après prononciations apprises)
+        cands = set(sysmap) | set(cmds)
+        vtext = self.text.apply_vocab(text)
+        n_words = len(normalize_phrase(text).split())
+        # ponctuation dite seule (« point », « trois points », « guillemet »…)
+        if normalize_phrase(vtext) in self.text.punct_phrases and normalize_phrase(vtext) not in cands:
+            self._insert_punct(normalize_phrase(vtext), hwnd, exe)
+            return
+        # vos commandes (phrase exacte) d'abord, puis les commandes à listes, puis l'approché
+        if normalize_phrase(vtext) not in cands and n_words <= 8:
+            steps = lists.parse_key(vtext)
+            if steps:
+                self._diag(seg, info, type="liste", texte=text, app=exe)
+                self._run_list(steps, normalize_phrase(vtext))
+                return
+            target = lists.parse_open(vtext)
+            if target and self._open_program(target):
+                return
+        if n_words <= int(ccfg.get("mots_max", 6)):
+            phrase = match_text(vtext, cands, fuzzy)
+            if phrase:
+                log.info("Commande (Whisper) : %s", phrase)
+                self._execute(phrase, sysmap, cmds)
+                return
+        rest, trailing = split_commands(vtext, cands)
+        if trailing and not rest.strip(" ,;:.!?…"):
+            log.info("Commandes enchaînées (Whisper) : %s", " | ".join(trailing))
+            for p in trailing:
+                self._execute(p, sysmap, cmds)
+                time.sleep(0.05)
+            return
+        if trailing:
+            log.info("Texte puis commande(s) : %s", " | ".join(trailing))
+            text = rest.rstrip(" ,;:")
+
+        # 4) dictée
+        app = self.cfg.app_settings(exe)
+        code_mode = app.get("mode") == "code"
+        tcfg = self.cfg.section("texte")
+        smart = tcfg.get("point_final", "intelligent") == "intelligent" and not code_mode
+        auto_punct = tcfg.get("ponctuation_auto", "toute")
+        self._recent.append((time.time(), normalize_phrase(text)))
+        self._recent = self._recent[-6:]
+        # « ... » de Whisper = phrase coupée par une pause, pas des points de suspension voulus
+        text = re.sub(r"^\s*(\.\.\.|…)\s*", "", text)
+        if re.search(r"(\.\.\.|…)\s*$", text):
+            text = re.sub(r"\s*(\.\.\.|…)\s*$", "", text) + ("." if smart else "")
+        if not code_mode and auto_punct == "aucune":
+            text = re.sub(r"\s*[.!?]+$", "", text)            # vous dictez votre ponctuation
+        elif not code_mode and auto_punct == "sans_exclamation" and re.search(r"[^!?\s]\s*!\s*$", text):
+            text = re.sub(r"\s*!\s*$", ".", text)               # « ! » ajouté par Whisper -> point
+        auto_period = False
+        if smart and text.endswith(".") and not text.endswith(".."):
+            text, auto_period = text[:-1], True   # le point de Whisper est retenu
+        prev, space_before = self._prev(hwnd)
+        out = self.text.process(text, prev, code_mode=code_mode, space_before=space_before)
+        out = self._with_trailing_space(out, hwnd)
+        self._drop_typed_space(out, space_before)
+        self.insert(out, hwnd, exe)
+        self.last_inserted = out
+        self._show("texte", out.strip())
+        if auto_period and out and out.rstrip(" ")[-1:] not in ".!?…:;,\n":
+            fin = info.get("fin", time.time())
+            silence = float(self.cfg.section("detection_parole").get("silence_fin_ms", 450)) / 1000
+            self._pending = {"hwnd": hwnd, "fin_voix": fin - silence}
+        if trailing:
+            if self._pending:            # Whisper a entendu une fin de phrase avant la commande
+                self._commit_pending()
+            for p in trailing:
+                time.sleep(0.05)
+                self._execute(p, sysmap, cmds)
+        self._notify()
+
+    def _diag(self, seg, info: dict, **fields) -> None:
+        """Enregistrement optionnel (menu → diagnostic) : audio + ce que Vocea en a fait."""
+        if not (self.cfg.settings.get("diagnostic") or {}).get("audio"):
+            return
+        try:
+            import json
+            import wave
+            from datetime import datetime
+
+            import numpy as np
+
+            from .config import ROOT
+            now = datetime.now()
+            folder = ROOT / "data" / "diagnostic" / now.strftime("%Y%m%d")
+            folder.mkdir(parents=True, exist_ok=True)
+            name = now.strftime("%H%M%S_%f")[:-3] + ".wav"
+            with wave.open(str(folder / name), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(16000)
+                w.writeframes((np.clip(seg, -1, 1) * 32767).astype(np.int16).tobytes())
+            rec = {"fichier": name, "crete": round(float(np.max(np.abs(seg))), 3),
+                   "rms": round(float(np.sqrt(np.mean(seg ** 2))), 4),
+                   "voix_ms": info.get("voix_ms"), "proba_moy": info.get("proba_moy"), **fields}
+            with open(folder / "index.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
+        except Exception:
+            log.exception("Enregistrement de diagnostic")
+
+    def _is_repeat(self, text: str, info: dict) -> bool:
+        """Whisper recopie parfois la phrase précédente (donnée en contexte) sur un son faible."""
+        norm = normalize_phrase(text)
+        if self.text is not None and norm in self.text.punct_phrases:
+            return False          # « point », « virgule »… se répètent légitimement
+        now = time.time()
+        recent = any(n == norm and now - t < 90 for t, n in self._recent)
+        in_context = len(norm) > 8 and norm in normalize_phrase(self.ctx_history[-300:])
+        weak = info.get("proba_moy", 1.0) < 0.75 or info.get("voix_ms", 1e9) < 700
+        return (recent or in_context) and weak
+
+    def _execute(self, phrase: str, sysmap: dict, cmds: dict) -> None:
+        self.last_heard = phrase
+        self._show("commande", phrase)
+        if phrase in sysmap:
+            self.system_action(sysmap[phrase])
+        else:
+            try:
+                inserted = self.runner.run(cmds[phrase])
+            except MacroError as ex:
+                log.warning("Macro « %s » non jouée : %s", phrase, ex)
+                self._beep(300, 250)
+                inserted = ""
+            self.last_inserted = inserted
+            if not inserted:
+                self._context_after_command(cmds[phrase])
+        self._notify()
+
+    def _context_after_command(self, spec) -> None:
+        """Après un raccourci clavier, le curseur est généralement toujours après le texte :
+        on garde le contexte (pour l'espace et la majuscule). Après un clic ou une macro,
+        sa position est inconnue : on l'oublie."""
+        from .actions import normalize_steps
+        try:
+            steps = normalize_steps(spec)
+        except ValueError:
+            steps = []
+        if not steps or any(k not in ("touches", "keys", "touche", "attendre") for k, _ in steps):
+            self.reset_context()
+            return
+        self._pending = None
+        keys = " ".join(str(v) for k, v in steps if k != "attendre").lower()
+        if re.search(r"(^|[\s+])(enter|entrée|entree|return)(\*\d+)?($|\s)", keys):
+            self.ctx_history += "\n"       # nouvelle ligne : majuscule, pas d'espace
+        elif re.search(r"(^|[\s+])tab(\*\d+)?($|\s)", keys):
+            self.ctx_history += "\t"
+
+    def run_command_phrase(self, phrase: str, depth: int = 0) -> str:
+        p = normalize_phrase(phrase)
+        sysmap = self.cfg.system_phrases()
+        if p in sysmap:
+            self.system_action(sysmap[p])
+            return ""
+        cmds = self.cfg.commands_for(winapi.window_exe(winapi.foreground_window()))
+        if p in cmds:
+            return self.runner.run(cmds[p], depth)
+        log.warning("Commande appelée introuvable : %s", phrase)
+        return ""
+
+    def system_action(self, name: str) -> None:
+        name = name.lower()
+        if name in ("reveil", "actif"):
+            self.set_state(ACTIVE)
+        elif name == "repos":
+            self.set_state(ASLEEP)
+        elif name == "effacer":
+            n = len(self.last_inserted)
+            if n and winapi.foreground_window() == self.ctx_hwnd:
+                winapi.press_combo(f"backspace*{n}")
+                self.ctx_history = self.ctx_history[:-n] if len(self.ctx_history) >= n else ""
+            self.last_inserted = ""
+        elif name == "enregistrer_macro":
+            self.recorder.start()
+            self._beep(660, 80)
+        elif name == "fin_macro":
+            self.recorder.stop()
+            self._beep(660, 80)
+        elif name == "rejouer_macro":
+            play_macro("derniere.json")
+        elif name == "recharger":
+            self.cfg.reload()
+            self._apply_config()
+        elif name == "micro":
+            self.toggle_mute()
+        elif name in ("agrandir", "reduire", "fenetre_suivante", "fenetre_precedente", "bureau",
+                      "fermer_fenetre", "quitter_application"):
+            self.window_action(name)
+        elif name in ("arreter_pc", "redemarrer_pc"):
+            # action lourde : on demande une confirmation vocale dans les 10 s
+            self._confirm = {"action": name, "jusqua": time.time() + 10}
+            what = "Éteindre" if name == "arreter_pc" else "Redémarrer"
+            log.info("%s l'ordinateur : en attente de confirmation", what)
+            self._sound("macro")
+            self._show("etat", f"{what} l'ordinateur ? Dites « je confirme » (10 s)")
+            try:
+                from . import confirm_ui
+                confirm_ui.open_confirm(self, name, 10)
+            except Exception:
+                log.exception("Fenêtre de confirmation impossible")
+        elif name == "confirmer":
+            c, self._confirm = getattr(self, "_confirm", None), None
+            self._close_confirm()
+            if not c or time.time() > c["jusqua"]:
+                log.info("« je confirme » sans demande en attente : ignoré")
+                return
+            self.power_action(c["action"])
+        elif name == "annuler_arret":
+            self._confirm = None
+            self._close_confirm()
+            self.power_action("annuler")
+        elif name in self.ui_hooks:
+            self.ui_hooks[name]()
+        else:
+            log.warning("Action système inconnue : %s", name)
+
+    def _close_confirm(self) -> None:
+        try:
+            from . import confirm_ui
+            if confirm_ui._win is not None:
+                confirm_ui.close_confirm()
+        except Exception:
+            pass
+
+    def power_action(self, name: str) -> None:
+        """Arrêt / redémarrage de Windows (délai de 10 s, annulable par « annule l'arrêt »)."""
+        import subprocess
+        args = {"arreter_pc": ["shutdown", "/s", "/t", "10"], "redemarrer_pc": ["shutdown", "/r", "/t", "10"],
+                "annuler": ["shutdown", "/a"]}[name]
+        msg = {"arreter_pc": "Arrêt de l'ordinateur dans 10 s — « annule l'arrêt » pour annuler",
+               "redemarrer_pc": "Redémarrage dans 10 s — « annule l'arrêt » pour annuler",
+               "annuler": "Arrêt annulé"}[name]
+        log.info("%s : %s", msg, " ".join(args))
+        self._show("etat", msg)
+        self._sound("erreur" if name != "annuler" else "actif")
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            subprocess.run(args, creationflags=flags, timeout=10, capture_output=True)
+        except Exception:
+            log.exception("Commande %s", args)
+
+    def window_action(self, name: str) -> None:
+        """Agrandir / réduire la fenêtre active, passer à la suivante, afficher le bureau."""
+        hwnd = winapi.foreground_window()
+        if name == "agrandir" and hwnd:
+            winapi.show_window(hwnd, 9 if winapi.is_maximized(hwnd) else 3)   # SW_RESTORE / SW_MAXIMIZE
+        elif name == "reduire" and hwnd:
+            winapi.show_window(hwnd, 6)                                        # SW_MINIMIZE
+        elif name == "fenetre_suivante":
+            winapi.press_combo("alt+esc")
+        elif name == "fenetre_precedente":
+            winapi.press_combo("alt+shift+esc")
+        elif name == "bureau":
+            winapi.press_combo("win+d")
+        elif name == "fermer_fenetre" and hwnd:
+            winapi.close_window(hwnd)
+        elif name == "quitter_application" and hwnd:
+            exe = winapi.window_exe(hwnd)
+            if exe in ("explorer.exe", "pythonw.exe", "python.exe"):   # jamais le bureau ni Vocea lui-même
+                log.info("« Quitter l'application » ignoré pour %s", exe)
+            else:
+                n = winapi.close_application(hwnd)
+                log.info("Quitter %s : %d fenêtre(s) fermée(s)", exe, n)
+        self.reset_context()
+
+    def start_learning(self, callback) -> None:
+        """Les prochaines prises de parole sont envoyées à `callback(audio, texte)`."""
+        self._learn_cb = callback
+        if self.muted:
+            self.set_muted(False)
+
+    def stop_learning(self) -> None:
+        self._learn_cb = None
+
+    def shutdown(self) -> None:
+        if self.audio:
+            self.audio.shutdown()

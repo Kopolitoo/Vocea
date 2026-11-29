@@ -1,0 +1,305 @@
+"""Commandes à listes (comme les commandes Dragon « <taper> <touche> », « ouvrir <programme> »).
+
+- « tapez entrée », « touche tabulation », « appuie sur échap », « tape bas trois fois », « tape F5 »
+- « contrôle s », « tape contrôle majuscule t », « alt F4 »
+- « taper un trait » -> « - », « tape arobase » -> « @ », « tape parenthèse ouvrante » -> « ( »
+- « tape B », « tape majuscule b » -> « B », « tape e accent aigu » -> « é », « tape sept » -> « 7 »
+- « ouvre Brave », « lance Visual Studio Code », « démarre la calculatrice »
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from rapidfuzz import fuzz
+
+from .config import normalize_phrase, strip_accents
+
+log = logging.getLogger(__name__)
+
+
+def canon(s: str) -> str:
+    return strip_accents(normalize_phrase(s)).replace("'", " ").replace("  ", " ").strip()
+
+
+TAPE_TRIGGERS = {"taper", "tape", "tapez", "tapes", "touche", "appuie", "appuyer", "appuyez", "presse", "pressez"}
+FILLERS = {"sur", "la", "le", "les", "l", "un", "une", "touche", "caractere", "symbole", "signe", "lettre", "chiffre"}
+MODIFIERS = {"controle": "ctrl", "control": "ctrl", "ctrl": "ctrl", "contrôle": "ctrl",
+             "majuscule": "shift", "majuscules": "shift", "maj": "shift", "shift": "shift",
+             "alt": "alt", "windows": "win", "win": "win"}
+
+KEYS = {
+    "entree": "enter", "entrer": "enter", "entre": "enter", "rentree": "enter", "rentrer": "enter", "enter": "enter",
+    "tabulation": "tab", "tab": "tab", "echap": "esc", "echappement": "esc", "escape": "esc",
+    "espace": "space", "barre espace": "space", "barre d espace": "space",
+    "retour arriere": "backspace", "effacement arriere": "backspace", "backspace": "backspace", "retour": "backspace",
+    "suppr": "delete", "supprimer": "delete", "suppression": "delete", "delete": "delete",
+    "insertion": "insert", "inser": "insert", "insert": "insert",
+    "haut": "up", "fleche haut": "up", "fleche du haut": "up", "bas": "down", "fleche bas": "down",
+    "fleche du bas": "down", "gauche": "left", "fleche gauche": "left", "fleche de gauche": "left",
+    "droite": "right", "fleche droite": "right", "fleche de droite": "right",
+    "debut": "home", "origine": "home", "home": "home", "fin": "end", "end": "end",
+    "page haut": "pageup", "page up": "pageup", "page bas": "pagedown", "page down": "pagedown",
+    "menu": "apps", "impression ecran": "printscreen", "verrouillage majuscule": "capslock",
+}
+NUMBERS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,
+           "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15,
+           "seize": 16, "vingt": 20}
+for _n, _k in list(NUMBERS.items()):
+    if 1 <= _k <= 12:
+        KEYS[f"f {_n}"] = f"f{_k}"
+        KEYS[f"effe {_n}"] = f"f{_k}"
+for _k in range(1, 13):
+    KEYS[f"f{_k}"] = f"f{_k}"
+    KEYS[f"f {_k}"] = f"f{_k}"
+
+SYMBOLS = {
+    "trait": "-", "tiret": "-", "moins": "-", "trait d union": "-", "point": ".", "virgule": ",",
+    "point virgule": ";", "deux points": ":", "point d exclamation": "!", "point d interrogation": "?",
+    "arobase": "@", "arobas": "@", "diese": "#", "hashtag": "#", "dollar": "$", "pourcent": "%",
+    "pour cent": "%", "pourcentage": "%", "etoile": "*", "asterisque": "*", "plus": "+", "egal": "=",
+    "egale": "=", "souligne": "_", "tiret bas": "_", "underscore": "_", "slash": "/", "barre oblique": "/",
+    "antislash": "\\", "barre oblique inversee": "\\", "backslash": "\\", "barre verticale": "|", "pipe": "|",
+    "et commercial": "&", "esperluette": "&", "guillemet": '"', "guillemets": '"', "apostrophe": "'",
+    "parenthese ouvrante": "(", "parenthese fermante": ")", "ouvrir la parenthese": "(",
+    "fermer la parenthese": ")", "accolade ouvrante": "{", "accolade fermante": "}",
+    "crochet ouvrant": "[", "crochet fermant": "]", "inferieur": "<", "plus petit que": "<",
+    "superieur": ">", "plus grand que": ">", "tilde": "~", "accent circonflexe": "^", "chapeau": "^",
+    "euro": "€", "degre": "°", "paragraphe": "§", "fleche": "->",
+}
+LETTER_NAMES = {"a": "a", "be": "b", "ce": "c", "de": "d", "e": "e", "effe": "f", "ge": "g", "ache": "h",
+                "i": "i", "ji": "j", "ka": "k", "elle": "l", "emme": "m", "enne": "n", "o": "o", "pe": "p",
+                "cu": "q", "ku": "q", "erre": "r", "esse": "s", "te": "t", "u": "u", "ve": "v",
+                "double ve": "w", "ixe": "x", "iks": "x", "i grec": "y", "zede": "z"}
+for _c in "abcdefghijklmnopqrstuvwxyz":
+    LETTER_NAMES.setdefault(_c, _c)
+ACCENTED = {"e accent aigu": "é", "e accent grave": "è", "e accent circonflexe": "ê", "a accent grave": "à",
+            "a accent circonflexe": "â", "u accent grave": "ù", "u accent circonflexe": "û",
+            "i accent circonflexe": "î", "o accent circonflexe": "ô", "c cedille": "ç", "e trema": "ë",
+            "i trema": "ï"}
+DIGITS = {"zero": "0", "un": "1", "deux": "2", "trois": "3", "quatre": "4", "cinq": "5", "six": "6",
+          "sept": "7", "huit": "8", "neuf": "9"}
+for _d in "0123456789":
+    DIGITS[_d] = _d
+
+
+def _count(tokens: list[str]) -> tuple[list[str], int]:
+    """« … trois fois » -> (tokens sans la fin, 3)."""
+    if len(tokens) >= 3 and tokens[-1] == "fois":
+        n = tokens[-2]
+        if n.isdigit():
+            return tokens[:-2], max(1, min(int(n), 50))
+        if n in NUMBERS:
+            return tokens[:-2], NUMBERS[n]
+    return tokens, 1
+
+
+def parse_key(text: str) -> list[dict] | None:
+    """Phrase « taper … » -> actions Vocea, ou None si ce n'en est pas une."""
+    tokens = canon(text).split()
+    if not tokens:
+        return None
+    i = 0
+    if tokens[0] in TAPE_TRIGGERS:
+        i = 1
+    elif tokens[0] not in MODIFIERS:          # sans déclencheur : seulement « contrôle s », « alt F4 »…
+        return None
+    while i < len(tokens) and tokens[i] in FILLERS:
+        i += 1
+    mods: list[str] = []
+    while i < len(tokens) and tokens[i] in MODIFIERS:
+        m = MODIFIERS[tokens[i]]
+        if m not in mods:
+            mods.append(m)
+        i += 1
+    rest, n = _count(tokens[i:])
+    while rest and rest[0] in FILLERS and " ".join(rest) not in SYMBOLS and " ".join(rest) not in LETTER_NAMES:
+        rest = rest[1:]
+    key = " ".join(rest)
+    if not key:
+        return None
+    if mods == [] and tokens[0] in MODIFIERS:
+        return None
+    rep = f"*{n}" if n > 1 else ""
+    if key in KEYS:
+        return [{"touches": "+".join(mods + [KEYS[key]]) + rep}]
+    char = (SYMBOLS.get(key) or ACCENTED.get(key) or LETTER_NAMES.get(key) or DIGITS.get(key))
+    if char is None:
+        return None
+    if mods and mods != ["shift"]:            # raccourci : ctrl+c, ctrl++, alt+1…
+        if len(char) != 1:
+            return None
+        k = char.lower()
+        return [{"touches": "+".join(mods + [k]) + rep}]      # « ctrl++ » est compris par Vocea
+    if mods == ["shift"]:
+        char = char.upper()
+    return [{"texte": char * n}]
+
+
+def vosk_phrases() -> dict[str, list[dict]]:
+    """Phrases simples à ajouter à la grammaire Vosk (rapide) -> actions."""
+    out: dict[str, list[dict]] = {}
+    # variantes qui se confondent à l'oreille avec une autre (liaison : « tape rentrée » ≈ « tape entrée ») :
+    # gardées pour le texte de Whisper, mais pas dans la grammaire Vosk où elles partageraient la confiance
+    vosk_skip = {"rentree", "rentrer", "entre", "retour", "end", "home", "enter", "delete", "insert", "escape"}
+    for trig in ("tape", "tapez", "taper", "touche"):
+        for key in KEYS:
+            if key in vosk_skip:
+                continue
+            if not key[0].isdigit() and not re.search(r"\d", key):
+                out[f"{trig} {key}"] = parse_key(f"{trig} {key}")
+        for sym in SYMBOLS:
+            out[f"{trig} {sym}"] = parse_key(f"{trig} {sym}")
+            out[f"{trig} un {sym}"] = parse_key(f"{trig} un {sym}")
+    return {k: v for k, v in out.items() if v}
+
+
+# ======================================================================= ouvrir un programme
+OPEN_TRIGGERS = {"ouvre", "ouvrir", "ouvrez", "lance", "lancer", "lancez", "demarre", "demarrer", "demarrez"}
+OPEN_FILLERS = {"le", "la", "les", "l", "un", "une", "programme", "logiciel", "application", "appli",
+                "dossier", "fichier", "raccourci", "document", "du", "de"}
+VENDORS = {"google", "microsoft", "adobe", "mozilla", "apple"}
+_SKIP = re.compile(r"uninstall|desinstall|readme|lisez|release notes|documentation|website|site web|"
+                   r"\baide\b|\bhelp\b|license|licence", re.IGNORECASE)
+
+
+class AppIndex:
+    """Programmes du menu Démarrer (y compris applications du Store) et raccourcis du bureau."""
+
+    def __init__(self) -> None:
+        self.entries: list[dict] = []       # {"nom", "cle", "type": startapp|fichier, "cible"}
+        self.updated = 0.0
+        self._lock = threading.Lock()
+
+    def refresh(self) -> None:
+        entries: list[dict] = []
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            out = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                 "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"],
+                capture_output=True, timeout=30, creationflags=flags)
+            data = json.loads(out.stdout.decode("utf-8", "replace") or "[]")
+            if isinstance(data, dict):
+                data = [data]
+            for d in data:
+                name, app_id = d.get("Name") or "", d.get("AppID") or ""
+                if name and app_id and not _SKIP.search(strip_accents(name)):
+                    entries.append({"nom": name, "type": "startapp", "cible": app_id})
+        except Exception:
+            log.exception("Liste des programmes du menu Démarrer")
+        self._start_entries = entries
+        self._merge()
+        log.info("%d programmes, fichiers et dossiers indexés pour « ouvrir … »", len(self.entries))
+
+    def refresh_desktop(self) -> None:
+        """Relit seulement le bureau (rapide) : pour un élément ajouté depuis la dernière mise à jour."""
+        self._merge()
+
+    def _merge(self) -> None:
+        # le bureau d'abord : à nom égal, votre raccourci / fichier / dossier l'emporte sur le menu Démarrer
+        entries = self._desktop_entries() + list(getattr(self, "_start_entries", []))
+        seen, uniq = set(), []
+        for e in entries:
+            e["cle"] = canon(e["nom"])
+            if e["cle"] and e["cle"] not in seen:
+                seen.add(e["cle"])
+                uniq.append(e)
+        with self._lock:
+            self.entries = uniq
+            self.updated = time.time()
+
+    def _desktop_entries(self) -> list[dict]:
+        """Tout ce qui est sur le bureau : raccourcis, programmes, fichiers et dossiers."""
+        out = []
+        for folder in self._desktops():
+            try:
+                items = list(folder.iterdir())
+            except OSError:
+                continue
+            for p in items:
+                name = p.name
+                if name.lower() in ("desktop.ini", "thumbs.db") or name.startswith(("~$", ".")):
+                    continue
+                try:
+                    if os.stat(p).st_file_attributes & 0x2:      # caché
+                        continue
+                except (OSError, AttributeError):
+                    pass
+                label = name if p.is_dir() else p.stem
+                if not _SKIP.search(strip_accents(label)):
+                    out.append({"nom": label, "type": "fichier", "cible": str(p),
+                                "genre": "dossier" if p.is_dir() else (p.suffix.lower() or "fichier")})
+        return out
+
+    @staticmethod
+    def _desktops() -> list[Path]:
+        """Bureau de l'utilisateur (même déplacé, ex. D:\\bureau ou OneDrive) et bureau public."""
+        import ctypes
+        out: list[Path] = []
+        for csidl in (0x0010, 0x0019):                      # CSIDL_DESKTOPDIRECTORY, CSIDL_COMMON_DESKTOPDIRECTORY
+            buf = ctypes.create_unicode_buffer(1024)
+            try:
+                if ctypes.windll.shell32.SHGetFolderPathW(None, csidl, None, 0, buf) == 0 and buf.value:
+                    out.append(Path(buf.value))
+            except Exception:
+                pass
+        for base in (os.environ.get("USERPROFILE", ""), os.environ.get("PUBLIC", "")):
+            for name in ("Desktop", "Bureau", "OneDrive\\Desktop", "OneDrive\\Bureau"):
+                if base:
+                    out.append(Path(base) / name)
+        seen, res = set(), []
+        for p in out:
+            key = str(p).lower()
+            if key not in seen and p.is_dir():
+                seen.add(key)
+                res.append(p)
+        return res
+
+    def find(self, spoken: str) -> dict | None:
+        from .commands import phonetic
+        q = canon(spoken)
+        if not q:
+            return None
+        with self._lock:
+            entries = list(self.entries)
+        best, best_score = None, 0.0
+        for e in entries:
+            k = e["cle"]
+            toks = [t for t in k.split() if t not in VENDORS]
+            k2 = " ".join(toks)
+            if q in (k, k2):
+                score = 100.0
+            else:
+                score = max(fuzz.ratio(q, k), fuzz.ratio(q, k2), fuzz.ratio(phonetic(q), phonetic(k2)) * 0.98)
+                # « ouvre visual » -> Visual Studio Code ; « ouvre chrome » -> Google Chrome
+                if k2.startswith(q + " ") or (q in toks and len(toks) <= 2):
+                    score = max(score, 92.0)
+            if score > best_score or (score == best_score and best and len(k) < len(best["cle"])):
+                best, best_score = e, score
+        return best if best is not None and best_score >= 85 else None
+
+    @staticmethod
+    def launch(entry: dict) -> None:
+        if entry["type"] == "startapp":
+            subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{entry['cible']}"])
+        else:
+            os.startfile(entry["cible"])
+
+
+def parse_open(text: str) -> str | None:
+    """« ouvre le programme Brave » -> « brave » ; None si ce n'est pas une commande « ouvrir »."""
+    tokens = canon(text).split()
+    if len(tokens) < 2 or tokens[0] not in OPEN_TRIGGERS:
+        return None
+    rest = tokens[1:]
+    while rest and rest[0] in OPEN_FILLERS:
+        rest = rest[1:]
+    return " ".join(rest) or None

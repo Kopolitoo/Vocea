@@ -1,2 +1,213 @@
-# Vocea
-Logiciels de reconnaissance vocale et de contrôle de l'ordinateur.
+<p align="center"><img src="graphisme/logo.svg" alt="Logo de Vocea" width="160"></p>
+
+# Vocea — dictée et commandes vocales 100 % locales
+
+Reconnaissance vocale en français qui tourne entièrement sur votre PC (carte
+graphique NVIDIA), dans l'esprit de Dragon : dictée dans n'importe quelle
+application, commandes vocales, macros souris/clavier, import Dragon.
+
+## Pourquoi Vocea
+
+Vocea est né pour remplacer Dragon chez une personne atteinte de la maladie de
+Charcot, pour qui la voix et le regard sont les moyens principaux d'utiliser
+l'ordinateur. D'où ses principes :
+
+- **Fiable avant tout** : la dictée est le clavier de l'utilisateur.
+- **Tolérant** avec une voix fatiguée ou plus faible (le soir notamment).
+- **Utilisable sans les mains** : tout se fait à la voix, et les fenêtres ont de
+  grandes cibles pour un clic au regard (avec [Prunel](https://github.com/Kopolitoo/Prunel)).
+- **Privé** : rien ne sort de la machine, aucun service en ligne.
+
+## Installation
+
+Il faut Windows 10 ou 11, une carte graphique NVIDIA (environ 4 Go de mémoire
+vidéo pour le modèle `large-v3`) et un micro.
+
+1. Copier le dossier de Vocea sur le PC.
+2. Lancer `installer.ps1` (clic droit → *Exécuter avec PowerShell*). Le script
+   installe Python 3.12 dans le dossier, les dépendances et le modèle Vosk.
+3. Lancer `lancer_console.bat` une première fois : le modèle Whisper est
+   téléchargé automatiquement (quelques minutes), puis Vocea écoute.
+4. Choisir le micro avec `lister_micros.bat`, puis l'indiquer dans
+   `config/reglages.yaml` (section `micro`).
+
+## Lancer
+
+| Fichier | Rôle |
+|---|---|
+| `lancer.bat` | Lance Vocea sans fenêtre (icône à droite de la barre des tâches) |
+| `lancer_console.bat` | Lance Vocea avec le journal affiché (pour régler, diagnostiquer) |
+| `lister_micros.bat` | Liste les micros pour choisir celui de `reglages.yaml` |
+| `installer.ps1` | Réinstalle l'environnement si besoin |
+
+Démarrage en ~6 s (chargement du modèle sur la carte graphique), puis un bip :
+Vocea écoute.
+
+## L'icône
+
+- **Vert** : au travail (écoute active). **Orange** : au repos. **Gris barré** : micro coupé.
+  **Bleu** : chargement. **Rouge** : erreur (survolez l'icône pour le détail).
+- **Clic gauche** : couper / rétablir le micro (le micro est réellement fermé).
+- **Clic droit** : menu (au travail / au repos, modifier commandes, vocabulaire
+  et réglages, import Dragon, journal, quitter).
+- Survoler l'icône affiche la dernière phrase reconnue.
+
+## À la voix
+
+- **« au repos »** : Vocea n'écoute plus que **« au travail »**.
+- **« efface ça »** : efface la dernière dictée.
+- **« enregistre une macro »** … **« fin de macro »** : enregistre souris + clavier
+  (fichier dans `macros/`) ; **« rejoue la macro »** rejoue la dernière.
+- Ponctuation dictée : virgule, point (en fin de phrase), point à la ligne,
+  à la ligne, nouveau paragraphe, point d'interrogation, point d'exclamation,
+  points de suspension, point-virgule, deux-points, ouvrez/fermez les
+  guillemets, ouvrez/fermez la parenthèse, arobase.
+  Whisper ponctue aussi tout seul : les deux fonctionnent ensemble.
+- Code : **« camel nom utilisateur »** → `nomUtilisateur`, **« snake »** → `get_user_id`,
+  **« pascal »**, **« constante »** → `MAX_RETRY`, **« kebab »**, **« collé »**.
+
+## Commandes à listes et fenêtres (intégrées)
+
+- **Taper une touche** : « tapez entrée », « touche tabulation », « appuie sur échap »,
+  « tape bas trois fois », « tape F5 » ; combinaisons : « contrôle s »,
+  « tape contrôle majuscule t », « alt F4 ».
+- **Taper un symbole, une lettre, un chiffre** : « taper un trait » (-), « tape arobase »,
+  « tape parenthèse ouvrante », « tape B », « tape majuscule b », « tape e accent aigu »,
+  « tape sept ».
+- **Ouvrir un programme** du menu Démarrer ou du bureau : « ouvre Brave »,
+  « lance Visual Studio Code », « ouvre la calculatrice » (liste mise à jour toutes les 30 min).
+  Un programme absent du menu Démarrer (ex. version portable) : créez une commande
+  avec l'action « Lancer ».
+- **Fenêtres** : agrandir / réduire la fenêtre, fenêtre suivante / précédente,
+  afficher le bureau, fermer la fenêtre (comme la croix), quitter l'application
+  (toutes ses fenêtres ; le programme peut proposer d'enregistrer).
+- Vos commandes passent toujours en priorité (phrase identique).
+
+## Commandes et vocabulaire (fenêtre d'édition)
+
+Menu de l'icône → **Commandes et vocabulaire…**
+- **Commandes** : recherche, filtre par application, liste avec l'origine (vous /
+  Dragon). À droite : phrase, application, et la suite d'actions (texte, touches
+  avec bouton **Capturer…**, souris, pause, macro, programme, autre commande,
+  action de Vocea). Une commande Dragon modifiée devient la vôtre ; « Désactiver »
+  la fait ignorer sans toucher au fichier importé.
+- **Vocabulaire** : mot tel qu'il s'écrit, formes mal entendues à corriger,
+  case « prioritaire », bouton **Apprendre en le prononçant…**.
+- L'éditeur réécrit `commandes.yaml` et `vocabulaire.yaml` (les commentaires
+  d'exemple sont remplacés par un mode d'emploi en tête de fichier).
+
+## Configuration (dossier `config/`, rechargée automatiquement à l'enregistrement)
+
+- `commandes.yaml` — vos commandes : texte, raccourcis, souris, macros,
+  programmes, enchaînements. Exemples et mode d'emploi en tête de fichier.
+  Des commandes propres à une application sont possibles.
+- `vocabulaire.yaml` — mots prioritaires, orthographe/casse imposée, remplacements.
+- `reglages.yaml` — micro, modèle, réactivité, typographie, réglages par
+  application (ex. : « à la ligne » = Maj+Entrée dans Claude, WhatsApp,
+  Discord… pour ne pas envoyer le message ; mode code dans VS Code).
+
+## Import Dragon
+
+Menu de l'icône → **Importer depuis Dragon…**, ou en ligne de commande :
+
+```
+.venv\Scripts\python.exe -m vocea.dragon_import vocabulaire export_vocabulaire.txt
+.venv\Scripts\python.exe -m vocea.dragon_import commandes MyCommands.xml
+```
+
+- Vocabulaire (Dragon : *Vocabulaire → Exporter…*, liste des mots
+  personnalisés au format **.txt**) → `config/vocabulaire_dragon.yaml`.
+  Les mots avec forme orale (`écrit\dit`) deviennent des remplacements.
+  Le fichier `.Top` n'est pas un export : c'est le vocabulaire complet de
+  Dragon, dans un format binaire propriétaire.
+- Commandes (Dragon : *Outils → Navigateur de commandes → Exporter*), au
+  format binaire **.dat** ou **.xml** → `config/commandes_dragon.yaml`.
+  Converties : texte et autotexte, raccourcis clavier, commandes pas-à-pas
+  (touches, pauses, texte, lancement de programme), scripts simples
+  (`SendKeys`, `SendSystemKeys`, `Wait`, `ButtonClick`, `SetMousePosition`,
+  `AppBringUp`, `ShellExecute`, `HeardWord`), commandes propres à une
+  application, **macros souris/clavier enregistrées dans Dragon** (converties
+  dans `macros/dragon/`). Non converties (listées dans
+  `config/import_dragon_rapport.txt`) : commandes à listes `<…>`, scripts avec
+  conditions/variables.
+- Macros Dragon : chaque clic est rejoué **par rapport à la fenêtre** où il a été
+  enregistré (même programme, même type de fenêtre, titre le plus proche). Si
+  cette fenêtre n'est pas ouverte, la macro n'est pas jouée (bip grave) : aucun
+  clic au hasard. Les macros « maintenir … » laissent volontairement la touche
+  ou le bouton enfoncé jusqu'au « relâcher … » correspondant.
+- **Données sensibles** : les commandes qui tapent un mot de passe, un numéro
+  de carte ou de compte, un n° de sécurité sociale… ne sont **pas recopiées en
+  clair** (elles sont listées dans le rapport). Pour les importer quand même :
+  `python -m vocea.dragon_import commandes fichier.dat --inclure-sensibles`.
+- Les fichiers importés sont régénérés à chaque import ; vos modifications vont
+  dans `commandes.yaml` / `vocabulaire.yaml`, qui sont prioritaires.
+
+## Apprendre une prononciation
+
+Quand un mot ou une expression se dit autrement qu'il ne s'écrit (sigle, nom
+propre, terme technique) : menu de l'icône → **Apprendre une prononciation…**,
+ou dites **« apprends un mot »**.
+
+1. Tapez le mot tel qu'il doit s'écrire (ex. `NC2I`).
+2. « Écouter », puis prononcez-le 3 fois avec une pause entre chaque.
+3. Vocea affiche ce que Whisper a compris (`ENNEC 2I`, `Ennec2i`…) : laissez
+   cochées les formes à remplacer, puis « Enregistrer ».
+
+Effet immédiat : ces formes seront écrites `NC2I` en dictée, et le mot est
+envoyé en priorité à Whisper. Fonctionne aussi pour le nom d'une commande.
+Les apprentissages sont dans `config/vocabulaire_appris.yaml` (modifiables) et
+les enregistrements dans `data/prononciations/` (serviront à entraîner Whisper
+sur votre voix). Décochez une forme qui est aussi une expression courante :
+elle serait remplacée partout.
+
+## Lecture guidée (mesurer la reconnaissance sur votre voix)
+
+Menu de l'icône → **Lecture guidée (test de reconnaissance)…**. Une fenêtre
+affiche une à une des phrases pièges (`config/lecture.txt`, modifiable) :
+lisez-les naturellement, Vocea passe à la suivante tout seul après un silence.
+Pendant la lecture, rien n'est tapé ni exécuté.
+
+À la fin (ou « Terminer et analyser »), une analyse compare chaque phrase au
+texte d'origine — en direct, puis avec plusieurs modèles et réglages — et ouvre
+un rapport : taux d'erreur, phrases exactes, commandes reconnues, temps, et le
+détail mot à mot. Les enregistrements sont dans `data/lecture/` ; menu
+« Analyser la dernière lecture » pour rouvrir le rapport.
+
+## Fonctionnement
+
+```
+Micro → Silero VAD (fin de phrase après 450 ms de silence)
+      → phrase courte ? → Vosk avec grammaire des commandes (≈ 30 ms) → action
+      → sinon Whisper large-v3-turbo sur GPU (≈ 0,3 s) → commande ? → action
+                                                     → sinon mise en forme → texte tapé
+```
+
+- Le texte est tapé en Unicode (indépendant du clavier AZERTY), ou collé via le
+  presse-papiers pour les longs textes (le presse-papiers est restauré).
+- Entre deux phrases dans la même fenêtre, Vocea gère l'espace et la majuscule.
+  Un vrai clic ou une vraie frappe au clavier réinitialise ce contexte.
+- Rien ne sort de la machine : les modèles sont dans `models/`.
+
+## Limites connues (version 0.1)
+
+- Vocea ne peut pas taper dans une fenêtre lancée en administrateur (sécurité
+  Windows) sauf s'il est lui-même lancé en administrateur.
+- Après un clic au milieu d'un texte existant, Vocea ne connaît pas le texte
+  autour : la première phrase garde la majuscule de Whisper.
+
+## Tests
+
+```
+.venv\Scripts\python.exe -m pytest tests\test_unitaires.py tests\test_apprentissage_dragon_dat.py
+.venv\Scripts\python.exe tests\test_bout_en_bout.py dossier_de_wav
+.venv\Scripts\python.exe tests\test_apprentissage_reel.py dossier_de_wav
+.venv\Scripts\python.exe tests\test_demarrage.py
+```
+
+## Feuille de route
+
+1. ~~Éditeur graphique des commandes et du vocabulaire.~~ Fait.
+2. « clique sur Valider », « menu Fichier » : lecture des boutons via Windows UI
+   Automation, numéros affichés en cas d'ambiguïté.
+3. Commandes avec listes (« ouvre <dossier> ») pour couvrir plus de commandes Dragon.
+4. Collecte des corrections → fine-tuning LoRA de Whisper sur votre voix.
