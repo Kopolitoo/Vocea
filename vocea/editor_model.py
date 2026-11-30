@@ -20,13 +20,14 @@ STEP_TYPES = {
     "texte": "Texte", "touches": "Touches", "souris": "Souris", "attendre": "Attendre",
     "macro": "Macro", "lancer": "Lancer", "commande": "Autre commande", "systeme": "Système",
     "deplacer": "Déplacer la souris", "deplacer_relatif": "Déplacer (relatif)",
+    "secret": "Secret (mot de passe, carte…)",
 }
 MOUSE_KINDS = ["clic", "double_clic", "triple_clic", "clic_droit", "clic_milieu",
                "maintenir", "relacher", "molette_haut", "molette_bas"]
 SYSTEM_ACTIONS = ["repos", "actif", "micro", "effacer", "recharger", "apprendre",
                   "agrandir", "reduire", "fenetre_suivante", "fenetre_precedente", "bureau",
                   "fermer_fenetre", "quitter_application", "arreter_pc", "redemarrer_pc", "confirmer",
-                  "annuler_arret"]
+                  "annuler_arret", "editeur_commandes", "editeur_vocabulaire", "aide_memoire"]
 
 COMMANDS_HEADER = """\
 # Vos commandes vocales (fichier écrit par l'éditeur : menu de l'icône → Commandes et vocabulaire).
@@ -62,8 +63,8 @@ class Command:
     phrase: str
     app: str | None                       # None = toutes les applications
     steps: list[list] = field(default_factory=list)   # [[type, valeur], …]
-    source: str = "vous"                  # vous | dragon | voix (commande intégrée)
-    disabled: bool = False                # commande Dragon désactivée
+    source: str = "vous"                  # vous | vocea (fournie avec Vocea) | dragon | voix (action intégrée)
+    disabled: bool = False                # commande désactivée (ignorée par Vocea)
     aliases: list[str] = field(default_factory=list)   # autres façons de la dire
     file: Path | None = None              # fichier importé d'où vient une commande Dragon
 
@@ -96,9 +97,14 @@ def summarize(steps: list[list]) -> str:
             parts.append(f"{STEP_TYPES.get(k, k).lower()} : {v}")
         elif k == "commande":
             parts.append(f"→ « {v} »")
+        elif k == "secret":
+            parts.append(f"secret « {v} » (Windows Hello)")
         else:
             parts.append(f"{STEP_TYPES.get(k, k).lower()} {v}")
     return " · ".join(parts)
+
+
+BUILTIN_FILE = "commandes_vocea.yaml"     # commandes fournies avec Vocea (publiées sur GitHub)
 
 
 class CommandStore:
@@ -137,12 +143,13 @@ class CommandStore:
         mine = {c.key for c in items}
         for p in sorted(self.dir.glob("commandes_*.yaml")):
             data = load_yaml(p)
+            origin = "vocea" if p.name == BUILTIN_FILE else "dragon"
             src = []
             for phrase, spec in (data.get("commandes") or {}).items():
-                src.append(Command(str(phrase), None, spec_to_steps(spec), "dragon", file=p))
+                src.append(Command(str(phrase), None, spec_to_steps(spec), origin, file=p))
             for app, cmds in (data.get("applications") or {}).items():
                 for phrase, spec in (cmds or {}).items():
-                    src.append(Command(str(phrase), str(app).lower(), spec_to_steps(spec), "dragon", file=p))
+                    src.append(Command(str(phrase), str(app).lower(), spec_to_steps(spec), origin, file=p))
             for c in src:
                 if c.key in mine:
                     continue          # remplacée par votre version
@@ -209,6 +216,12 @@ class CommandStore:
     def delete(self, cmd: Command) -> None:
         if cmd.source == "voix":
             return
+        if cmd.source == "vocea":
+            # fournie avec Vocea (fichier publié) : on ne la retire pas du fichier, on la désactive
+            self._disable(cmd)
+            self.write()
+            self.load()
+            return
         self.aliases = {v: t for v, t in self.aliases.items() if self._target_key(t) != cmd.key}
         if cmd.source == "vous":
             self.items.remove(cmd)
@@ -239,7 +252,7 @@ class CommandStore:
         _dump(cmd.file, header, data)
 
     def set_enabled(self, cmd: Command, enabled: bool) -> None:
-        if cmd.source not in ("dragon", "vous"):
+        if cmd.source not in ("dragon", "vous", "vocea"):
             return
         if enabled:
             k = cmd.key

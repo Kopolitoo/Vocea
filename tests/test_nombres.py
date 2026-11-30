@@ -73,7 +73,18 @@ def test_separateur_decimal(dit, point, virgule):
         assert TextProcessor(s, [], {}).process(dit, None) == attendu
 
 
-def test_reduire_fenetre_alias_whisper(monkeypatch):
+def test_reduire_fenetre_alias_whisper(monkeypatch, tmp_path):
+    # configuration de test (indépendante de vos commandes personnelles, non publiées)
+    import shutil
+    from vocea import config as C
+    d = tmp_path / "config"
+    d.mkdir()
+    shutil.copy(C.CONFIG_DIR / "reglages.yaml", d / "reglages.yaml")
+    shutil.copy(C.CONFIG_DIR / "commandes_vocea.yaml", d / "commandes_vocea.yaml")
+    (d / "commandes.yaml").write_text("alias:\n  radio LF NET: réduire la fenêtre\n", encoding="utf-8")
+    for name, value in (("CONFIG_DIR", d), ("COMMANDS_FILE", d / "commandes.yaml"),
+                        ("VOCAB_FILE", d / "vocabulaire.yaml"), ("SETTINGS_FILE", d / "reglages.yaml")):
+        monkeypatch.setattr(C, name, value)
     cfg = Config()
     cfg.settings["sons"] = False
     e = Engine(cfg)

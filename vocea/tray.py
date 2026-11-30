@@ -88,6 +88,9 @@ class Tray:
         self.icon = pystray.Icon("vocea", make_icon(engine.state, engine.muted), "Vocea", menu=self._menu())
         engine.add_listener(self._refresh)
         engine.ui_hooks["apprendre"] = lambda: open_learn_dialog(engine)
+        engine.ui_hooks["editeur_commandes"] = lambda: open_editor(engine, "commandes")
+        engine.ui_hooks["editeur_vocabulaire"] = lambda: open_editor(engine, "vocabulaire")
+        engine.ui_hooks["aide_memoire"] = lambda: open_editor(engine, "aide")
         overlay.attach(engine)
 
     def _menu(self) -> pystray.Menu:
@@ -109,6 +112,7 @@ class Tray:
             M("Analyser la dernière lecture", self._analyse_last),
             M("Réglages rapides", self._quick_settings()),
             M("Commandes et vocabulaire…", lambda: open_editor(e, "commandes")),
+            M("Aide-mémoire des commandes…", lambda: open_editor(e, "aide")),
             M("Modifier les réglages (fichier)", lambda: _open(SETTINGS_FILE)),
             M("Importer depuis Dragon…", pystray.Menu(
                 M("Vocabulaire (.txt)…", lambda: self._import("vocab")),

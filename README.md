@@ -74,6 +74,11 @@ Vocea écoute.
 - **Taper un symbole, une lettre, un chiffre** : « taper un trait » (-), « tape arobase »,
   « tape parenthèse ouvrante », « tape B », « tape majuscule b », « tape e accent aigu »,
   « tape sept ».
+- **Épeler** avec l'alphabet : alpha, bravo, charlie, delta, écho, François, golgoth, haricot,
+  india, juliette, kilo, lima, mike, Noël, oscar, papa, Québec, Roméo, sierra, tango, uniforme,
+  victor, wagon, xylophone, youpi, zoulou. « tape alpha » → a, « tape maj bravo » → B
+  (« maj » ou « majuscule »),
+  « tape alpha bravo charlie » → abc, « tape contrôle alpha » → Ctrl+A.
 - **Ouvrir un programme** du menu Démarrer ou du bureau : « ouvre Brave »,
   « lance Visual Studio Code », « ouvre la calculatrice » (liste mise à jour toutes les 30 min).
   Un programme absent du menu Démarrer (ex. version portable) : créez une commande
@@ -85,12 +90,28 @@ Vocea écoute.
 
 ## Commandes et vocabulaire (fenêtre d'édition)
 
-Menu de l'icône → **Commandes et vocabulaire…**
-- **Commandes** : recherche, filtre par application, liste avec l'origine (vous /
-  Dragon). À droite : phrase, application, et la suite d'actions (texte, touches
-  avec bouton **Capturer…**, souris, pause, macro, programme, autre commande,
-  action de Vocea). Une commande Dragon modifiée devient la vôtre ; « Désactiver »
-  la fait ignorer sans toucher au fichier importé.
+Onglet **Aide-mémoire** (menu de l'icône → **Aide-mémoire des commandes…**, ou « ouvrir
+l'aide-mémoire ») : toutes les commandes fournies avec Vocea, par thème (écoute, ponctuation,
+fenêtres, raccourcis, touches, alphabet, nombres, code…), en lecture seule, avec recherche.
+Dans l'onglet Commandes, le filtre « Origine » sépare vos commandes de celles fournies.
+Dans les trois listes, taper une lettre (« tape tango ») va à la première ligne qui commence
+par cette lettre ; la même lettre encore passe à la suivante.
+
+Menu de l'icône → **Commandes et vocabulaire…**, ou à la voix : **« ouvrir explorateur de
+commandes »** / **« ouvrir explorateur de vocabulaire »** (ouvre directement le bon onglet).
+La fenêtre s'ouvre en grand ; les listes se trient par colonne, dans l'ordre alphabétique
+sans tenir compte des accents ni des majuscules.
+- **Commandes** : recherche, filtre par application et « Afficher : toutes / actives /
+  désactivées », liste avec l'origine (vous / Dragon). À droite : phrase, application, et la
+  suite d'actions (texte, touches avec bouton **Capturer…**, souris, pause, macro, programme,
+  autre commande, action de Vocea). Une commande Dragon modifiée devient la vôtre ;
+  « Désactiver » (vos commandes comme celles de Dragon) la fait ignorer sans la supprimer.
+- **Secrets** (mots de passe, numéro de carte…) : action « Secret ». Seul son nom est dans
+  la commande ; la valeur, saisie dans un champ masqué, va dans le **coffre de Windows**
+  (Gestionnaire d'identification, chiffré avec votre session, propre à ce PC). À la commande,
+  **Windows Hello** (visage, empreinte ou code PIN) vérifie que c'est vous, puis Vocea tape le
+  secret dans la fenêtre active, touche par touche : jamais dans le presse-papiers, le journal,
+  la vignette ni les fichiers. Refusé pendant l'enregistrement d'une macro.
 - **Vocabulaire** : mot tel qu'il s'écrit, formes mal entendues à corriger,
   case « prioritaire », bouton **Apprendre en le prononçant…**.
 - L'éditeur réécrit `commandes.yaml` et `vocabulaire.yaml` (les commentaires
@@ -98,10 +119,16 @@ Menu de l'icône → **Commandes et vocabulaire…**
 
 ## Configuration (dossier `config/`, rechargée automatiquement à l'enregistrement)
 
-- `commandes.yaml` — vos commandes : texte, raccourcis, souris, macros,
-  programmes, enchaînements. Exemples et mode d'emploi en tête de fichier.
+- `commandes_vocea.yaml` — commandes **fournies avec Vocea** (raccourcis courants :
+  copie ça, nouvel onglet, fermer l'onglet, afficher toutes les fenêtres, clics…).
+  Publié sur GitHub : rien de personnel ici. Dans l'éditeur, une commande fournie se
+  désactive ; si vous la modifiez, votre version va dans `commandes.yaml`.
+- `commandes.yaml` — **vos** commandes : texte, raccourcis, souris, macros,
+  programmes, enchaînements, plus vos alias et vos commandes désactivées.
+  Prioritaire sur les commandes fournies. **Jamais publié** (`.gitignore`).
   Des commandes propres à une application sont possibles.
-- `vocabulaire.yaml` — mots prioritaires, orthographe/casse imposée, remplacements.
+- `vocabulaire.yaml` (et `vocabulaire_appris.yaml`, `vocabulaire_dragon.yaml`) — mots
+  prioritaires, orthographe/casse imposée, remplacements. **Jamais publiés.**
 - `reglages.yaml` — micro, modèle, réactivité, typographie, réglages par
   application (ex. : « à la ligne » = Maj+Entrée dans Claude, WhatsApp,
   Discord… pour ne pas envoyer le message ; mode code dans VS Code).

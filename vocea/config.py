@@ -67,6 +67,12 @@ DEFAULT_SETTINGS: dict = {
         "redemarrer_pc": ["redémarre l'ordinateur", "redémarrer l'ordinateur", "redémarrez l'ordinateur"],
         "confirmer": ["je confirme", "confirmer"],
         "annuler_arret": ["annule l'arrêt", "annuler l'arrêt"],
+        "editeur_commandes": ["ouvrir explorateur de commandes", "ouvrir l'explorateur de commandes",
+                              "ouvre l'explorateur de commandes"],
+        "editeur_vocabulaire": ["ouvrir explorateur de vocabulaire", "ouvrir l'explorateur de vocabulaire",
+                                "ouvre l'explorateur de vocabulaire"],
+        "aide_memoire": ["ouvrir l'aide-mémoire", "ouvre l'aide-mémoire", "affiche l'aide-mémoire",
+                         "quelles sont les commandes"],
     },
     "texte": {
         "injection": "presse_papiers",

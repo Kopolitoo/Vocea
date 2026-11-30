@@ -51,6 +51,10 @@ commandes_systeme:
   redemarrer_pc: ["redémarre l'ordinateur", "redémarrer l'ordinateur", "redémarrez l'ordinateur"]
   confirmer: ["je confirme", "confirmer"]
   annuler_arret: ["annule l'arrêt", "annuler l'arrêt"]
+  # ouvrent la fenêtre « Commandes et vocabulaire » sur l'onglet voulu
+  editeur_commandes: ["ouvrir explorateur de commandes", "ouvrir l'explorateur de commandes", "ouvre l'explorateur de commandes"]
+  editeur_vocabulaire: ["ouvrir explorateur de vocabulaire", "ouvrir l'explorateur de vocabulaire", "ouvre l'explorateur de vocabulaire"]
+  aide_memoire: ["ouvrir l'aide-mémoire", "ouvre l'aide-mémoire", "affiche l'aide-mémoire", "quelles sont les commandes"]
 
 texte:
   injection: presse_papiers   # presse_papiers (fiable : collage, presse-papiers restauré, hors historique Win+V)
@@ -103,10 +107,10 @@ interface:
   fleche_menu: 28             # largeur de la flèche des menus déroulants (points)
 
 vignette:                     # petit cadre qui montre le dernier texte / la dernière commande compris
-  y: 1908
-  x: 3617
+  y: 1773
+  x: 3273
   afficher: true
-  duree_s: 4                  # secondes d'affichage ; 0 = toujours affichée
+  duree_s: 8                  # secondes d'affichage ; 0 = toujours affichée
   opacite: 0.93
   # x et y : position (déplacez la vignette à la souris, elle s'en souvient)
 

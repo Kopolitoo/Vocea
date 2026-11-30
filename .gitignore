@@ -20,3 +20,11 @@ config/import_dragon_rapport.txt
 
 # Fichiers Claude propres à la machine
 .claude/settings.local.json
+
+# Vos commandes et votre vocabulaire : personnels, jamais publiés
+# (les commandes fournies avec Vocea sont dans config/commandes_vocea.yaml)
+config/commandes.yaml
+config/commandes_dragon.yaml
+config/vocabulaire.yaml
+config/vocabulaire_appris.yaml
+config/vocabulaire_dragon.yaml

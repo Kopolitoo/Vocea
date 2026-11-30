@@ -7,7 +7,7 @@ from tkinter import filedialog, messagebox, ttk
 from typing import TYPE_CHECKING
 
 from . import ui
-from .config import MACROS_DIR, normalize_phrase
+from .config import MACROS_DIR, normalize_phrase, strip_accents
 from .editor_model import (MOUSE_KINDS, STEP_TYPES, SYSTEM_ACTIONS, Command, CommandStore, VocabStore, Word,
                            summarize)
 
@@ -21,6 +21,17 @@ ALL_APPS = "Toutes les applications"
 
 SHOW_ALL, SHOW_ON, SHOW_OFF = "Toutes", "Actives seulement", "Désactivées seulement"
 SHOW_CHOICES = [SHOW_ALL, SHOW_ON, SHOW_OFF]
+ORIGIN_ALL, ORIGIN_MINE, ORIGIN_VOCEA = "Toutes", "Les vôtres", "Fournies avec Vocea"
+ORIGIN_CHOICES = [ORIGIN_ALL, ORIGIN_MINE, ORIGIN_VOCEA]
+
+
+def collate(value):
+    """Clé de tri à la française : sans accents ni majuscules (« réduire » entre « redémarrer »
+    et « rejoue »), puis avec, pour départager."""
+    if not isinstance(value, str):
+        return (0, value, "")
+    low = value.casefold()
+    return (1, strip_accents(low).replace("œ", "oe").replace("æ", "ae"), low)
 
 
 def open_editor(engine: "Engine", tab: str = "commandes") -> None:
@@ -31,15 +42,64 @@ def open_editor(engine: "Engine", tab: str = "commandes") -> None:
             _window.top.deiconify()
             _window.top.lift()
             _window.top.focus_force()
-            return
-        _window = EditorWindow(master, engine)
-        _window.select(tab)
-        try:
-            _window.top.state("zoomed")          # ouverte en grand
-        except tk.TclError:
-            pass
+        else:
+            _window = EditorWindow(master, engine)
+            _window.select(tab)
+            try:
+                _window.top.state("zoomed")          # ouverte en grand
+            except tk.TclError:
+                pass
+        _bring_to_front(_window.top)
 
     ui.run(show)
+
+
+def jump_to_letter(tree: ttk.Treeview, char: str, label=None) -> str | None:
+    """Sélectionne la première ligne dont le texte commence par `char` (sans tenir compte des
+    accents ni des majuscules). Si la ligne sélectionnée commence déjà par cette lettre, passe à
+    la suivante (comme dans l'Explorateur de Windows). Renvoie l'iid choisi."""
+    if not char or not char.isprintable() or char.isspace():
+        return None
+    key = collate(char)[1]
+    label = label or (lambda iid: str((tree.item(iid, "values") or [""])[0]))
+    rows = []
+    for iid in tree.get_children(""):
+        kids = tree.get_children(iid)
+        rows += list(kids) if kids else [iid]          # aide-mémoire : les lignes sous chaque thème
+    if not rows:
+        return None
+    sel = tree.selection()
+    start = rows.index(sel[0]) + 1 if sel and sel[0] in rows else 0
+    for iid in rows[start:] + rows[:start]:
+        if collate(label(iid).lstrip("«(<\"' "))[1].startswith(key):
+            tree.selection_set(iid)
+            tree.focus(iid)
+            tree.see(iid)
+            return iid
+    return None
+
+
+def bind_letter_jump(tree: ttk.Treeview, label=None) -> None:
+    def on_key(e):
+        if e.state & 0x4 or e.state & 0x20000:          # Ctrl ou Alt : raccourci, pas une lettre
+            return None
+        if len(e.char) == 1 and jump_to_letter(tree, e.char, label):
+            return "break"
+        return None
+    tree.bind("<KeyPress>", on_key)
+
+
+def _bring_to_front(top) -> None:
+    """Restaure la fenêtre si elle est réduite et la passe au premier plan, même si une autre
+    application est active (Windows refuse sinon : « focus stealing »)."""
+    import threading
+    from . import winapi
+    try:
+        top.update_idletasks()
+        hwnd = int(top.wm_frame(), 16)
+    except (tk.TclError, ValueError):
+        return
+    threading.Thread(target=winapi.activate, args=(hwnd,), daemon=True).start()
 
 
 def _text_colors(listbox: bool = False) -> dict:
@@ -125,10 +185,13 @@ class EditorWindow:
         self.top.minsize(int(900 * ui.scale()), int(560 * ui.scale()))
         self.nb = ttk.Notebook(self.top)
         self.nb.pack(fill="both", expand=True, padx=12, pady=12)
+        from .aide import AideTab
         self.cmds = CommandsTab(self.nb, self)
         self.vocab = VocabTab(self.nb, self)
+        self.aide = AideTab(self.nb, self)
         self.nb.add(self.cmds, text="  Commandes  ")
         self.nb.add(self.vocab, text="  Vocabulaire  ")
+        self.nb.add(self.aide, text="  Aide-mémoire  ")
         self.top.protocol("WM_DELETE_WINDOW", self.close)
 
     def alive(self) -> bool:
@@ -141,7 +204,11 @@ class EditorWindow:
             return False
 
     def select(self, tab: str) -> None:
-        self.nb.select(self.vocab if tab.startswith("voc") else self.cmds)
+        if tab.startswith("aide"):
+            self.aide.refresh()
+            self.nb.select(self.aide)
+        else:
+            self.nb.select(self.vocab if tab.startswith("voc") else self.cmds)
 
     def close(self) -> None:
         if self.cmds.dirty or self.vocab.dirty:
@@ -192,6 +259,7 @@ class _ListPane(ttk.Frame):
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="left", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self._on_select)
+        bind_letter_jump(self.tree)              # « tape tango » : première commande en T
         self.count = tk.StringVar()
         ttk.Label(self, textvariable=self.count).pack(anchor="w", pady=(6, 0))
 
@@ -220,7 +288,8 @@ class _ListPane(ttk.Frame):
 
     def sorted_items(self, items):
         first = next(iter(self.cols))
-        return sorted(items, key=lambda o: (self.sort_value(o, self.sort_col), self.sort_value(o, first)),
+        return sorted(items, key=lambda o: (collate(self.sort_value(o, self.sort_col)),
+                                            collate(self.sort_value(o, first))),
                       reverse=self.sort_rev)
 
     def sort_value(self, obj, col: str):
@@ -263,6 +332,11 @@ class CommandsTab(_ListPane):
         self.cb_filter = ui.combobox(self.bar, textvariable=self.v_filter, width=24)
         self.cb_filter.pack(side="left", padx=(6, 16))
         self.cb_filter.bind("<<ComboboxSelected>>", lambda e: self.refresh())
+        ttk.Label(self.bar, text="Origine :").pack(side="left")
+        self.v_origin = tk.StringVar(value=ORIGIN_ALL)
+        cb_origin = ui.combobox(self.bar, textvariable=self.v_origin, width=20, values=ORIGIN_CHOICES)
+        cb_origin.pack(side="left", padx=(6, 16))
+        cb_origin.bind("<<ComboboxSelected>>", lambda e: self.refresh())
         ttk.Label(self.bar, text="Afficher :").pack(side="left")
         self.v_show = tk.StringVar(value=SHOW_ALL)
         cb_show = ui.combobox(self.bar, textvariable=self.v_show, width=18, values=SHOW_CHOICES)
@@ -385,7 +459,7 @@ class CommandsTab(_ListPane):
     def _source(c: Command) -> str:
         if c.source == "voix":
             return "Vocea (intégrée)"
-        name = "Dragon" if c.source == "dragon" else "vous"
+        name = {"dragon": "Dragon", "vocea": "Vocea (fournie)"}.get(c.source, "vous")
         return f"{name} (désactivée)" if c.disabled else name
 
     def sort_value(self, c: Command, col: str):
@@ -407,6 +481,10 @@ class CommandsTab(_ListPane):
             show = self.v_show.get()
             if (show == SHOW_OFF and not c.disabled) or (show == SHOW_ON and c.disabled):
                 continue
+            origin = self.v_origin.get()
+            provided = c.source in ("voix", "vocea")
+            if (origin == ORIGIN_MINE and provided) or (origin == ORIGIN_VOCEA and not provided):
+                continue
             text = summarize(c.steps)
             if c.aliases:
                 text += f"   (aussi : {', '.join(c.aliases)})"
@@ -417,10 +495,11 @@ class CommandsTab(_ListPane):
                                    tags=("off",) if c.disabled else ())
             self.by_iid[iid] = c
             shown += 1
-        n = {s: sum(c.source == s for c in self.store.items) for s in ("vous", "dragon", "voix")}
+        n = {s: sum(c.source == s for c in self.store.items) for s in ("vous", "dragon", "voix", "vocea")}
         off = sum(c.disabled for c in self.store.items)
-        self.count.set(f"{shown} affichées · {n['vous']} à vous · {n['dragon']} importées de Dragon"
-                       f" · {n['voix']} intégrées à Vocea · {off} désactivées")
+        dragon = f" · {n['dragon']} importées de Dragon" if n["dragon"] else ""
+        self.count.set(f"{shown} affichées · {n['vous']} à vous{dragon}"
+                       f" · {n['voix'] + n['vocea']} fournies avec Vocea · {off} désactivées")
 
     def load(self, cmd: Command | None) -> None:
         self.current = cmd
@@ -436,6 +515,8 @@ class CommandsTab(_ListPane):
             notes = {"vous": "Une de vos commandes.",
                      "dragon": "Commande importée de Dragon : vos modifications seront enregistrées dans vos "
                                "commandes (prioritaires), le fichier importé n'est pas modifié.",
+                     "vocea": "Commande fournie avec Vocea : si vous la modifiez, votre version est enregistrée "
+                              "dans vos commandes personnelles (prioritaires). Pour ne plus l'utiliser : « Désactiver ».",
                      "voix": "Commande intégrée à Vocea : vous pouvez lui ajouter d'autres façons de la dire."}
             self.note.set(notes[cmd.source] + (" Elle est désactivée : Vocea l'ignore." if cmd.disabled else ""))
             self.v_phrase.set(cmd.phrase)
@@ -451,7 +532,7 @@ class CommandsTab(_ListPane):
         self.lb.configure(state="normal")       # une liste désactivée ne peut pas être remplie
         self._builtin = builtin
         self.btn_toggle.pack_forget()
-        if cmd is not None and cmd.source in ("dragon", "vous"):
+        if cmd is not None and cmd.source in ("dragon", "vous", "vocea"):
             self.btn_toggle.configure(text="Réactiver" if cmd.disabled else "Désactiver")
             self.btn_toggle.pack(side="right", padx=8)
         self.btn_delete.configure(state="normal" if cmd is not None and cmd.source in ("vous", "dragon")
@@ -492,7 +573,8 @@ class CommandsTab(_ListPane):
 
     def _add_step(self, kind: str) -> None:
         default = {"texte": "", "touches": "", "souris": "clic", "attendre": 300, "macro": "", "lancer": "",
-                   "commande": "", "systeme": "repos", "deplacer": [0, 0], "deplacer_relatif": [0, 0]}[kind]
+                   "commande": "", "systeme": "repos", "deplacer": [0, 0], "deplacer_relatif": [0, 0],
+                   "secret": " ".join(self.v_phrase.get().split())}[kind]
         i = self._sel()
         pos = len(self.steps) if i is None else i + 1
         self.steps.insert(pos, [kind, default])
@@ -601,6 +683,8 @@ class CommandsTab(_ListPane):
         elif kind == "systeme":
             ttk.Label(d, text="Action de Vocea :").pack(anchor="w")
             var_entry(val, 20, SYSTEM_ACTIONS, readonly=True)[1].pack(anchor="w", pady=4)
+        elif kind == "secret":
+            self._secret_form(d, i, str(val))
         elif kind in ("deplacer", "deplacer_relatif"):
             ttk.Label(d, text="Position en pixels (x, y)" + (" par rapport au pointeur" if kind == "deplacer_relatif"
                                                               else " sur l'écran") + " :").pack(anchor="w")
@@ -620,6 +704,78 @@ class CommandsTab(_ListPane):
 
             vx.trace_add("write", upd)
             vy.trace_add("write", upd)
+
+    def _secret_form(self, d, i: int, name: str) -> None:
+        """Secret : seul son nom est dans la commande ; la valeur va dans le coffre de Windows."""
+        from . import coffre
+        s = ui.scale()
+        ttk.Label(d, text="Nom du secret (le texte lui-même n'est jamais écrit dans les fichiers de Vocea) :").pack(
+            anchor="w")
+        v_name = tk.StringVar(value=name)
+        ttk.Entry(d, textvariable=v_name, width=40).pack(anchor="w", pady=4)
+        status = tk.StringVar()
+
+        def refresh_status(*_a):
+            n = " ".join(v_name.get().split())
+            self._set_value(i, n)
+            status.set(("✓ Enregistré dans le coffre de Windows." if coffre.exists(n) else
+                        "✗ Pas encore dans le coffre : saisissez-le ci-dessous puis « Ranger dans le coffre ».")
+                       if n else "Donnez un nom au secret.")
+
+        v_name.trace_add("write", refresh_status)
+        ttk.Label(d, textvariable=status).pack(anchor="w", pady=(0, 6))
+        ttk.Label(d, text="Mot de passe, numéro de carte… (masqué) :").pack(anchor="w")
+        v_value = tk.StringVar()
+        pad = (int(14 * s), int(8 * s))
+        line = ttk.Frame(d)
+        line.pack(anchor="w", pady=4)
+        e = ttk.Entry(line, textvariable=v_value, width=40, show="•", font=("Segoe UI", 14))
+        e.pack(side="left")
+        eye = ttk.Button(line, text="👁  Afficher", padding=pad)
+
+        def toggle_eye(hide: bool | None = None):
+            # œil : vérifier ce qu'on a saisi avant de le ranger ; masqué à nouveau dès qu'il est rangé
+            masked = str(e.cget("show")) != ""
+            reveal = masked if hide is None else not hide
+            e.configure(show="" if reveal else "•")
+            eye.configure(text="👁  Masquer" if reveal else "👁  Afficher")
+
+        eye.configure(command=toggle_eye)
+        eye.pack(side="left", padx=8)
+        row = ttk.Frame(d)
+        row.pack(anchor="w", pady=4)
+
+        def store_it():
+            n = " ".join(v_name.get().split())
+            if not n or not v_value.get():
+                messagebox.showwarning("Vocea", "Donnez un nom et saisissez le secret.", parent=self)
+                return
+            try:
+                coffre.save(n, v_value.get())
+            except Exception as ex:
+                log.error("Secret « %s » non enregistré : %s", n, type(ex).__name__)
+                messagebox.showerror("Vocea", f"Le coffre de Windows a refusé : {ex}", parent=self)
+                return
+            v_value.set("")                       # on ne garde pas le secret dans la fenêtre
+            toggle_eye(hide=True)
+            log.info("Secret « %s » rangé dans le coffre de Windows", n)
+            refresh_status()
+
+        def forget_it():
+            n = " ".join(v_name.get().split())
+            if n and coffre.exists(n) and messagebox.askyesno(
+                    "Vocea", f"Effacer le secret « {n} » du coffre de Windows ?", parent=self):
+                coffre.delete(n)
+                log.info("Secret « %s » effacé du coffre", n)
+                refresh_status()
+
+        ttk.Button(row, text="Ranger dans le coffre", style="Accent.TButton", padding=pad,
+                   command=store_it).pack(side="left")
+        ttk.Button(row, text="Effacer du coffre", padding=pad, command=forget_it).pack(side="left", padx=8)
+        ttk.Label(d, text="À la commande vocale, Windows Hello vérifie votre visage, puis Vocea tape le secret "
+                          "dans la fenêtre active (sans passer par le presse-papiers).",
+                  wraplength=int(620 * s)).pack(anchor="w", pady=(8, 0))
+        refresh_status()
 
     # --- enregistrer / supprimer ----------------------------------------------
     def _aliases(self) -> list[str]:
@@ -644,7 +800,7 @@ class CommandsTab(_ListPane):
         phrase = " ".join(self.v_phrase.get().split())
         app = self.v_app.get().strip().lower()
         app = None if not app or app == ALL_APPS.lower() else (app if app.endswith(".exe") else app + ".exe")
-        steps = [s for s in self.steps if not (s[0] in ("texte", "touches", "macro", "lancer", "commande")
+        steps = [s for s in self.steps if not (s[0] in ("texte", "touches", "macro", "lancer", "commande", "secret")
                                                and not str(s[1]).strip())]
         if not phrase:
             messagebox.showwarning("Vocea", "Indiquez la phrase à dire.", parent=self)
@@ -694,9 +850,18 @@ class CommandsTab(_ListPane):
         if c.source == "dragon":
             msg += ("\n\nElle est retirée des commandes importées de Dragon. Elle ne reviendrait que si "
                     "vous réimportiez votre export Dragon.\n(Pour la garder en réserve : « Désactiver ».)")
+        secrets = [str(v) for k, v in c.steps if k == "secret"]
+        if secrets:
+            msg += "\n\nSon secret sera aussi effacé du coffre de Windows (s'il ne sert à aucune autre commande)."
         if not messagebox.askyesno("Vocea", msg, parent=self):
             return
         self.store.delete(c)
+        if secrets:
+            from . import coffre
+            used = {str(v) for o in self.store.items for k, v in o.steps if k == "secret"}
+            for name in secrets:
+                if name not in used and coffre.delete(name):
+                    log.info("Secret « %s » effacé du coffre", name)
         self.dirty = False
         self.refresh()
         self.load(None)
@@ -723,7 +888,7 @@ class CommandsTab(_ListPane):
 
     def _toggle(self) -> None:
         c = self.current
-        if c is None or c.source not in ("dragon", "vous"):
+        if c is None or c.source not in ("dragon", "vous", "vocea"):
             return
         self.store.set_enabled(c, c.disabled)
         self.refresh()

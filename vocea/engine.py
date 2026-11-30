@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import threading
 import time
@@ -203,7 +204,13 @@ class Engine:
         log.info("Commande à liste : %s -> %s", label, steps)
         self._show("commande", label)
         self.last_heard = label
-        inserted = self.runner.run(steps)
+        # « tape … » : de vraies touches, toujours (pas de collage) : marche dans les listes,
+        # les raccourcis, les jeux, les terminaux, et ne touche pas au presse-papiers
+        self._force_keys = True
+        try:
+            inserted = self.runner.run(steps)
+        finally:
+            self._force_keys = False
         self.last_inserted = inserted
         if not inserted:
             self._context_after_command(steps)
@@ -339,9 +346,14 @@ class Engine:
         exe = exe if exe is not None else winapi.window_exe(hwnd)
         app = self.cfg.app_settings(exe)
         t = self.cfg.section("texte")
+        method = app.get("injection", t.get("injection", "auto"))
+        if getattr(self, "_force_keys", False) or (hwnd and winapi.window_pid(hwnd) == os.getpid()):
+            # fenêtres de Vocea (éditeur, aide-mémoire…) : une liste ne réagit pas à Ctrl+V,
+            # il faut de vraies touches (« tape tango » -> aller aux commandes en T)
+            method = "frappe"
         insert_text(
             text,
-            method=app.get("injection", t.get("injection", "auto")),
+            method=method,
             newline=app.get("retour_ligne", "enter"),
             clip_threshold=int(t.get("seuil_presse_papiers", 300)),
         )
@@ -419,11 +431,14 @@ class Engine:
                 self._diag(seg, info, type="ponctuation", texte=phrase, app=exe)
                 self._insert_punct(phrase, hwnd, exe)
                 return
-            if phrase and conf >= conf_min and phrase not in sysmap and phrase not in cmds \
-                    and phrase in self._list_phrases:
+            list_steps = None
+            if phrase and conf >= conf_min and phrase not in sysmap and phrase not in cmds:
+                # « tape contrôle alpha » : pas dans la liste toute faite, mais une combinaison valide
+                list_steps = self._list_phrases.get(phrase) or lists.parse_key(phrase)
+            if list_steps:
                 self._diag(seg, info, type="commande_vosk", commande=phrase, confiance=conf, app=exe)
                 log.info("Commande à liste (Vosk %.2f, voix %.0f ms) : %s", conf, info.get("voix_ms", 0), phrase)
-                self._run_list(self._list_phrases[phrase], phrase)
+                self._run_list(list_steps, phrase)
                 return
             if phrase and conf >= conf_min and (phrase in sysmap or phrase in cmds):
                 log.info("Commande (Vosk %.2f, %.0f ms) : %s", conf, (time.perf_counter() - t0) * 1000, phrase)
@@ -477,8 +492,15 @@ class Engine:
                 self._run_list(steps, normalize_phrase(vtext))
                 return
             target = lists.parse_open(vtext)
-            if target and self._open_program(target):
-                return
+            if target:
+                # « ouvre l'explorateur de commandes » est une commande, pas un programme à chercher
+                phrase = match_text(vtext, cands, fuzzy)
+                if phrase:
+                    log.info("Commande (Whisper) : %s", phrase)
+                    self._execute(phrase, sysmap, cmds)
+                    return
+                if self._open_program(target):
+                    return
         if n_words <= int(ccfg.get("mots_max", 6)):
             phrase = match_text(vtext, cands, fuzzy)
             if phrase:
@@ -685,6 +707,40 @@ class Engine:
                 confirm_ui.close_confirm()
         except Exception:
             pass
+
+    def type_secret(self, name: str) -> None:
+        """Tape un secret du coffre de Windows, après Windows Hello. Le secret n'est jamais
+        écrit dans le journal, la vignette, le presse-papiers ni l'historique de contexte."""
+        from . import coffre
+        hwnd = winapi.foreground_window()          # la fenêtre où vous étiez en disant la commande
+        if self.recorder.active:
+            log.warning("Secret « %s » non tapé : une macro est en cours d'enregistrement", name)
+            self._sound("erreur")
+            self._show("ignore", "Secret non tapé : terminez d'abord la macro (« fin de macro »)")
+            return
+        if not coffre.exists(name):
+            log.warning("Secret « %s » absent du coffre de Windows", name)
+            self._sound("erreur")
+            self._show("ignore", f"Secret « {name} » introuvable : enregistrez-le dans l'éditeur des commandes")
+            return
+        self._show("etat", f"Windows Hello : regardez la caméra pour taper « {name} »")
+        ok, why = coffre.verify(f"Vocea : taper le secret « {name} »")
+        if not ok:
+            log.info("Secret « %s » non tapé : Windows Hello %s", name, why)
+            self._sound("erreur")
+            self._show("ignore", f"Secret non tapé ({why})")
+            return
+        value = coffre.read(name) or ""
+        try:
+            if hwnd:
+                winapi.activate(hwnd)
+                time.sleep(0.15)
+            winapi.type_unicode(value)               # frappe directe : jamais par le presse-papiers
+        finally:
+            value = ""
+        self.reset_context()                         # rien du secret ne reste dans le contexte
+        log.info("Secret « %s » tapé", name)
+        self._show("commande", f"Secret « {name} » tapé")
 
     def power_action(self, name: str) -> None:
         """Arrêt / redémarrage de Windows (délai de 10 s, annulable par « annule l'arrêt »)."""

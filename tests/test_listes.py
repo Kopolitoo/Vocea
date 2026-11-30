@@ -1,4 +1,6 @@
 import sys
+
+import pytest
 from pathlib import Path
 
 import numpy as np
@@ -100,3 +102,94 @@ def test_moteur(monkeypatch):
         e.asr = A()
         e.handle(np.zeros(24000, dtype=np.float32), {"voix_ms": 900, "proba_moy": 0.9, "fin": 0})
     assert typed == ["-", "B"] and keys == ["ctrl+shift+t"] and launched == ["Brave"]
+
+
+@pytest.mark.parametrize("dit, tape", [
+    ("Tape alpha", "a"), ("taper Écho.", "e"), ("Tapez Québec", "q"), ("tape Noël", "n"),
+    ("tape François", "f"), ("tape youpi", "y"), ("tape zoulou", "z"), ("tape Golgoth", "g"),
+    ("tape majuscule Roméo", "R"),
+    ("tape alpha bravo charlie", "abc"),
+    ("tape majuscule kilo oscar papa oscar lima", "Kopol"),
+    ("tape alpha majuscule bravo", "aB"),
+    ("tape alpha trois fois", "aaa"),
+    ("tape maj alpha", "A"), ("Tape Maj. Roméo.", "R"), ("tape maj kilo oscar", "Ko"),
+    ("tape mage alpha", "A"), ("tape Madge bravo", "B"), ("tape alpha mag bravo", "aB"),
+])
+def test_alphabet_epele(dit, tape):
+    assert parse_key(dit) == [{"texte": tape}]
+
+
+def test_tape_toujours_en_touches(monkeypatch):
+    """« tape … » : vraies touches même en mode collage ; la dictée, elle, reste collée."""
+    from vocea import actions, config as C
+    from vocea.engine import Engine
+    cfg = C.Config()
+    cfg.settings.setdefault("texte", {})["injection"] = "presse_papiers"
+    e = Engine(cfg)
+    methods = []
+    monkeypatch.setattr(engine_mod, "insert_text", lambda text, method="", **k: methods.append((text, method)))
+    monkeypatch.setattr(engine_mod.winapi, "foreground_window", lambda: 42)
+    monkeypatch.setattr(engine_mod.winapi, "window_exe", lambda h: "notepad.exe")
+    monkeypatch.setattr(engine_mod.winapi, "window_pid", lambda h: -1)
+    e._run_list(parse_key("tape tango"), "tape tango")
+    e.insert("Bonjour à tous.")
+    assert methods == [("t", "frappe"), ("Bonjour à tous.", "presse_papiers")]
+
+
+@pytest.mark.parametrize("dit, touches", [
+    ("Tapez CTRL et ALPHA", "ctrl+a"), ("tape contrôle plus s", "ctrl+s"), ("contrôle et maj et t", "ctrl+shift+t"),
+    ("tape alt et F4", "alt+f4"),
+    ("tape contrôle plus", "ctrl++"), ("contrôle plus", "ctrl++"),           # « plus » en dernier : la touche +
+])
+def test_et_plus_entre_les_touches(dit, touches):
+    assert parse_key(dit) == [{"touches": touches}]
+
+
+def test_vosk_combinaison_hors_liste(monkeypatch):
+    """Vosk comprend « tape contrôle alpha » (pas dans la liste toute faite) : exécuté, pas tapé en texte."""
+    import numpy as np
+    from vocea import config as C
+    from vocea.engine import ACTIVE, Engine
+    from vocea.textproc import TextProcessor
+    cfg = C.Config()
+    e = Engine(cfg)
+    e.text = TextProcessor(cfg.settings, cfg.vocab_words, cfg.vocab_replacements)
+    e.state = ACTIVE
+    e._list_phrases = lists.vosk_phrases()
+    assert "tape contrôle alpha" not in e._list_phrases
+    pressed, typed = [], []
+    monkeypatch.setattr(engine_mod.winapi, "foreground_window", lambda: 42)
+    monkeypatch.setattr(engine_mod.winapi, "window_exe", lambda h: "notepad.exe")
+    from vocea import actions
+    monkeypatch.setattr(actions.winapi, "press_combo", lambda c: pressed.append(c))
+    e.insert = lambda t, hwnd=None, exe=None: typed.append(t)
+
+    class V:
+        def recognize(self, s, wake_only=False):
+            return "tape contrôle alpha", 1.0
+    e.vosk = V()
+    e.handle(np.zeros(16000, dtype=np.float32), {"voix_ms": 1500, "proba_moy": 0.9, "fin": 0})
+    assert pressed == ["ctrl+a"] and typed == []
+
+
+def test_fenetres_de_vocea_en_touches(monkeypatch):
+    import os
+    from vocea import config as C
+    from vocea.engine import Engine
+    e = Engine(C.Config())
+    methods = []
+    monkeypatch.setattr(engine_mod, "insert_text", lambda text, method="", **k: methods.append(method))
+    monkeypatch.setattr(engine_mod.winapi, "window_exe", lambda h: "pythonw.exe")
+    monkeypatch.setattr(engine_mod.winapi, "window_pid", lambda h: os.getpid())
+    e.insert("texte", hwnd=42)
+    assert methods == ["frappe"]
+
+
+def test_alphabet_complet_et_prudent():
+    assert "".join(lists.SPELLING_ALPHABET.values()) == "abcdefghijklmnopqrstuvwxyz"
+    assert parse_key("tape contrôle alpha") == [{"touches": "ctrl+a"}]
+    assert parse_key("Victor") is None                        # sans « tape » : c'est de la dictée
+    assert parse_key("tape alpha Victor bonjour") is None      # un mot qui n'est pas une lettre : rien
+    assert lists.vosk_phrases()["tape alpha"] == [{"texte": "a"}]
+    assert lists.vosk_phrases()["tape maj alpha"] == [{"texte": "A"}]
+    assert parse_key("mage alpha") is None and parse_key("Mage noir") is None   # « mage » seulement après « tape »

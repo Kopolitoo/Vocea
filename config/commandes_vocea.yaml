@@ -1,0 +1,76 @@
+# Commandes fournies avec Vocea (publiées sur GitHub) : raccourcis clavier et souris courants.
+# Ne mettez ici rien de personnel. Vos commandes à vous sont dans commandes.yaml (jamais publié),
+# qui est prioritaire : une commande de même nom dans commandes.yaml remplace celle-ci.
+
+commandes:
+  prendre tout:
+    touches: ctrl+a
+  Afficher toutes les fenêtres:
+    touches: win+tab
+  double clic:
+    souris: double_clic
+  clic droit:
+    souris: clic_droit
+  clic gauche:
+    souris: clic
+  fermer l'onglet:
+    touches: ctrl+w
+  nouvel onglet:
+    touches: ctrl+t
+  onglet suivant:
+    touches: ctrl+tab
+  onglet précédent:
+    touches: ctrl+shift+tab
+  page en avant:
+    touches: pagedown
+  page en haut:
+    touches: pageup
+  page en bas:
+    touches: pagedown
+  efface le mot:
+    touches: ctrl+backspace
+  escape:
+    touches: esc
+  zoom avant:
+    touches: ctrl++
+  zoom arrière:
+    touches: ctrl+-
+  copie ça:
+    touches: ctrl+c
+  colle ça:
+    touches: ctrl+v
+  coupe ça:
+    touches: ctrl+x
+  annule ça:
+    touches: ctrl+z
+  tout sélectionner:
+    touches: ctrl+a
+  enregistre:
+    touches: ctrl+s
+  touche entrée:
+    touches: enter
+  tapez entrée:
+    touches: enter
+  tape entrée:
+    touches: enter
+  taper entrée:
+    touches: enter
+  touche échap:
+    touches: esc
+  touche tab:
+    touches: tab
+  va à la fin:
+    touches: ctrl+end
+  va au début:
+    touches: ctrl+home
+applications:
+  explorer.exe:
+    renommer ça:
+      touches: f2
+  code.exe:
+    palette de commandes:
+      touches: ctrl+shift+p
+    ouvre un fichier:
+      touches: ctrl+p
+    commente ça:
+      touches: 'ctrl+:'

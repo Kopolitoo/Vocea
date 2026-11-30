@@ -47,9 +47,17 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
 
 ## Données personnelles (jamais dans git)
 
-Le dépôt `github.com/Kopolitoo/Vocea` est privé, mais ces fichiers restent hors de git
+Le dépôt `github.com/Kopolitoo/Vocea` est privé (il a été public jusqu'au 30/11/2026 :
+l'historique contient encore d'anciennes données personnelles). Ces fichiers restent hors de git
 (voir `.gitignore`) :
+- `config/commandes.yaml`, `config/commandes_dragon.yaml`, `config/vocabulaire*.yaml` :
+  ses commandes et son vocabulaire (numéros, adresses, noms). Les commandes génériques
+  publiées vont dans `config/commandes_vocea.yaml`, sans rien de personnel.
 - `data/` : enregistrements de sa voix et lectures guidées.
 - `logs/` : contient le texte dicté.
 - `dragon/` : export brut de Dragon, peut contenir des mots de passe.
 - Ne jamais écrire en clair un mot de passe ou un numéro sensible dans une commande importée.
+- **Attention git** : les anciens commits (avant le 30/11/2026) suivent encore ces fichiers.
+  Revenir sur un de ces commits (`git switch`, `checkout`) écrase puis supprime les fichiers
+  personnels locaux. Toujours copier `config/` dans `data/sauvegarde_config/` avant de changer
+  de branche, et vérifier après ; préférer `git worktree`.

@@ -150,6 +150,8 @@ class ActionRunner:
                 inserted += self.engine.run_command_phrase(str(val), depth + 1)
             elif kind == "systeme":
                 self.engine.system_action(str(val))
+            elif kind == "secret":
+                self.engine.type_secret(str(val))       # jamais compté dans « efface ça »
             else:
                 raise ValueError(f"Type d'action inconnu : {kind}")
         return inserted

@@ -33,6 +33,10 @@ FILLERS = {"sur", "la", "le", "les", "l", "un", "une", "touche", "caractere", "s
 MODIFIERS = {"controle": "ctrl", "control": "ctrl", "ctrl": "ctrl", "contrôle": "ctrl",
              "majuscule": "shift", "majuscules": "shift", "maj": "shift", "shift": "shift",
              "alt": "alt", "windows": "win", "win": "win"}
+# façons dont Whisper écrit parfois « maj » : acceptées seulement après « tape » (jamais en dictée)
+MODIFIER_VARIANTS = {"mage": "shift", "madge": "shift", "mag": "shift", "maje": "shift"}
+_UPPER_WORDS = {"majuscule", "maj", *MODIFIER_VARIANTS}
+CONNECTORS = {"et", "plus"}
 
 KEYS = {
     "entree": "enter", "entrer": "enter", "entre": "enter", "rentree": "enter", "rentrer": "enter", "enter": "enter",
@@ -79,6 +83,19 @@ LETTER_NAMES = {"a": "a", "be": "b", "ce": "c", "de": "d", "e": "e", "effe": "f"
                 "double ve": "w", "ixe": "x", "iks": "x", "i grec": "y", "zede": "z"}
 for _c in "abcdefghijklmnopqrstuvwxyz":
     LETTER_NAMES.setdefault(_c, _c)
+# Alphabet d'épellation (international, un peu personnalisé) : « tape alpha » -> a,
+# « tape majuscule bravo » -> B, « tape alpha bravo charlie » -> abc. Sans accents (voir canon()).
+SPELLING_ALPHABET = {
+    "alpha": "a", "bravo": "b", "charlie": "c", "delta": "d", "echo": "e", "francois": "f",
+    "golgoth": "g", "haricot": "h", "india": "i", "juliette": "j", "kilo": "k", "lima": "l",
+    "mike": "m", "noel": "n", "oscar": "o", "papa": "p", "quebec": "q", "romeo": "r",
+    "sierra": "s", "tango": "t", "uniforme": "u", "victor": "v", "wagon": "w", "xylophone": "x",
+    "youpi": "y", "zoulou": "z",
+}
+# variantes d'écriture de Whisper (non affichées dans l'aide-mémoire)
+SPELLING_VARIANTS = {"charly": "c", "juliet": "j", "golgot": "g", "golgotha": "g", "maik": "m",
+                     "uniform": "u", "zulu": "z", "yupi": "y", "xylophon": "x"}
+SPELLING = {**SPELLING_ALPHABET, **SPELLING_VARIANTS}
 ACCENTED = {"e accent aigu": "é", "e accent grave": "è", "e accent circonflexe": "ê", "a accent grave": "à",
             "a accent circonflexe": "â", "u accent grave": "ù", "u accent circonflexe": "û",
             "i accent circonflexe": "î", "o accent circonflexe": "ô", "c cedille": "ç", "e trema": "ë",
@@ -100,6 +117,20 @@ def _count(tokens: list[str]) -> tuple[list[str], int]:
     return tokens, 1
 
 
+def _spell(tokens: list[str], upper_first: bool = False) -> str | None:
+    """« alpha majuscule bravo charlie » -> « aBc » ; None si un mot n'est pas une lettre épelée."""
+    out, upper = [], upper_first
+    for t in tokens:
+        if t in _UPPER_WORDS:
+            upper = True
+            continue
+        if t not in SPELLING:
+            return None
+        out.append(SPELLING[t].upper() if upper else SPELLING[t])
+        upper = False
+    return "".join(out) or None
+
+
 def parse_key(text: str) -> list[dict] | None:
     """Phrase « taper … » -> actions Vocea, ou None si ce n'en est pas une."""
     tokens = canon(text).split()
@@ -113,8 +144,12 @@ def parse_key(text: str) -> list[dict] | None:
     while i < len(tokens) and tokens[i] in FILLERS:
         i += 1
     mods: list[str] = []
-    while i < len(tokens) and tokens[i] in MODIFIERS:
-        m = MODIFIERS[tokens[i]]
+    known = {**MODIFIERS, **MODIFIER_VARIANTS} if i == 1 or tokens[0] in TAPE_TRIGGERS else MODIFIERS
+    while i < len(tokens) and (tokens[i] in known or (mods and tokens[i] in CONNECTORS and i + 1 < len(tokens))):
+        if tokens[i] in CONNECTORS:              # « contrôle et alpha », « ctrl plus s » (« contrôle plus » = Ctrl++)
+            i += 1
+            continue
+        m = known[tokens[i]]
         if m not in mods:
             mods.append(m)
         i += 1
@@ -129,8 +164,12 @@ def parse_key(text: str) -> list[dict] | None:
     rep = f"*{n}" if n > 1 else ""
     if key in KEYS:
         return [{"touches": "+".join(mods + [KEYS[key]]) + rep}]
-    char = (SYMBOLS.get(key) or ACCENTED.get(key) or LETTER_NAMES.get(key) or DIGITS.get(key))
+    char = (SYMBOLS.get(key) or ACCENTED.get(key) or LETTER_NAMES.get(key) or DIGITS.get(key)
+            or SPELLING.get(key))
     if char is None:
+        spelled = _spell(rest, upper_first=(mods == ["shift"]))
+        if spelled and mods in ([], ["shift"]):
+            return [{"texte": spelled * n}]
         return None
     if mods and mods != ["shift"]:            # raccourci : ctrl+c, ctrl++, alt+1…
         if len(char) != 1:
@@ -157,6 +196,10 @@ def vosk_phrases() -> dict[str, list[dict]]:
         for sym in SYMBOLS:
             out[f"{trig} {sym}"] = parse_key(f"{trig} {sym}")
             out[f"{trig} un {sym}"] = parse_key(f"{trig} un {sym}")
+        for word in SPELLING_ALPHABET:            # une lettre épelée : rapide par Vosk
+            out[f"{trig} {word}"] = parse_key(f"{trig} {word}")
+            out[f"{trig} majuscule {word}"] = parse_key(f"{trig} majuscule {word}")
+            out[f"{trig} maj {word}"] = parse_key(f"{trig} maj {word}")
     return {k: v for k, v in out.items() if v}
 
 

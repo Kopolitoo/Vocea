@@ -75,6 +75,26 @@ def test_desactiver_commande_a_vous(tmp_path, monkeypatch):
     assert CommandStore(d).disabled == []
 
 
+def test_commandes_fournies_avec_vocea(tmp_path, monkeypatch):
+    d = make_dir(tmp_path)
+    (d / "commandes_vocea.yaml").write_text('commandes:\n  "nouvel onglet": { touches: ctrl+t }\n'
+                                            '  "fermer l\'onglet": { touches: ctrl+w }\n', encoding="utf-8")
+    s = CommandStore(d)
+    assert s.find("nouvel onglet", None).source == "vocea"
+    # supprimer = désactiver : le fichier publié n'est jamais modifié
+    s.delete(s.find("nouvel onglet", None))
+    assert CommandStore(d).find("nouvel onglet", None).disabled
+    assert "nouvel onglet" in (d / "commandes_vocea.yaml").read_text(encoding="utf-8")
+    patch_config(monkeypatch, d)
+    assert "nouvel onglet" not in C.Config().commands_for(None)
+    # modifier = votre version, prioritaire, dans commandes.yaml
+    s = CommandStore(d)
+    s.save_command(Command("fermer l'onglet", None, [["touches", "ctrl+f4"]]), s.find("fermer l'onglet", None))
+    assert CommandStore(d).find("fermer l'onglet", None).source == "vous"
+    assert C.Config().commands_for(None)["fermer l'onglet"] == {"touches": "ctrl+f4"}
+    assert "ctrl+f4" not in (d / "commandes_vocea.yaml").read_text(encoding="utf-8")
+
+
 def patch_config(monkeypatch, d):
     monkeypatch.setattr(C, "CONFIG_DIR", d)
     monkeypatch.setattr(C, "COMMANDS_FILE", d / "commandes.yaml")
