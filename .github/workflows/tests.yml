@@ -1,0 +1,39 @@
+# Vérification automatique : les tests de Vocea à chaque envoi sur main et à chaque pull request.
+# Sous Windows (Vocea utilise l'API Windows, Tk, le coffre de Windows…), Python 3.12.
+# Ni GPU ni modèles ici : les scripts d'essai réels (micro, GPU, WAV) sont ignorés par
+# tests/conftest.py et se lancent à la main.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Installer les dépendances (sans les bibliothèques NVIDIA)
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          Get-Content requirements.txt | Where-Object { $_ -notmatch '^\s*nvidia-' } | Set-Content requirements-ci.txt
+          python -m pip install -r requirements-ci.txt pytest
+
+      - name: Lancer les tests
+        run: python -m pytest tests -q -ra -p no:cacheprovider

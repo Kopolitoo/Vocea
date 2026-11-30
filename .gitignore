@@ -31,3 +31,6 @@ config/vocabulaire_dragon.yaml
 
 # Assistant UIAccess compilé (signé localement, installé dans Program Files)
 outils/acces/build/
+
+# fichier temporaire de la vérification GitHub
+requirements-ci.txt

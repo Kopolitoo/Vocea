@@ -241,11 +241,20 @@ Micro → Silero VAD (fin de phrase après 450 ms de silence)
 
 ## Tests
 
+Tests automatiques (une dizaine de secondes, sans GPU ni modèles) ; GitHub les lance aussi
+sous Windows à chaque envoi sur `main` et à chaque pull request :
+
 ```
-.venv\Scripts\python.exe -m pytest tests\test_unitaires.py tests\test_apprentissage_dragon_dat.py
+.venv\Scripts\python.exe -m pytest tests
+```
+
+Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
+
+```
 .venv\Scripts\python.exe tests\test_bout_en_bout.py dossier_de_wav
 .venv\Scripts\python.exe tests\test_apprentissage_reel.py dossier_de_wav
 .venv\Scripts\python.exe tests\test_demarrage.py
+.venv\Scripts\python.exe tests\test_cliquer_reel.py
 ```
 
 ## Feuille de route
