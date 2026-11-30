@@ -50,9 +50,11 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
 
 ## Données personnelles (jamais dans git)
 
-Le dépôt `github.com/Kopolitoo/Vocea` est privé (il a été public jusqu'au 30/11/2026 :
-l'historique contient encore d'anciennes données personnelles). Ces fichiers restent hors de git
-(voir `.gitignore`) :
+Le dépôt `github.com/Kopolitoo/Vocea` est **public**. Il a été recréé le 30/11/2026 avec un
+historique nettoyé (plus aucune donnée personnelle, auteur en adresse noreply). La règle
+« Protéger main » interdit de supprimer `main` ou de forcer l'envoi. Avant tout envoi,
+vérifier qu'aucune ligne ajoutée ne contient de donnée personnelle. Ces fichiers restent hors
+de git (voir `.gitignore`) :
 - `config/commandes.yaml`, `config/commandes_dragon.yaml`, `config/vocabulaire*.yaml` :
   ses commandes et son vocabulaire (numéros, adresses, noms). Les commandes génériques
   publiées vont dans `config/commandes_vocea.yaml`, sans rien de personnel.
@@ -60,7 +62,5 @@ l'historique contient encore d'anciennes données personnelles). Ces fichiers re
 - `logs/` : contient le texte dicté.
 - `dragon/` : export brut de Dragon, peut contenir des mots de passe.
 - Ne jamais écrire en clair un mot de passe ou un numéro sensible dans une commande importée.
-- **Attention git** : les anciens commits (avant le 30/11/2026) suivent encore ces fichiers.
-  Revenir sur un de ces commits (`git switch`, `checkout`) écrase puis supprime les fichiers
-  personnels locaux. Toujours copier `config/` dans `data/sauvegarde_config/` avant de changer
-  de branche, et vérifier après ; préférer `git worktree`.
+- Par prudence, copier `config/` dans `data/sauvegarde_config/` avant toute opération git qui
+  change les fichiers (changement de branche, réécriture), et vérifier après.
