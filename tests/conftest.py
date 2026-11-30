@@ -1,0 +1,33 @@
+﻿"""Configuration de pytest.
+
+Les scripts d'essai manuels (micro, GPU, fichiers WAV, vraie souris) ne sont pas des tests
+automatiques : ils se lancent à la main, un par un (voir README). pytest les ignore.
+"""
+import os
+import sys
+import threading
+
+collect_ignore = [
+    "test_apprentissage_reel.py",
+    "test_bout_en_bout.py",
+    "test_cliquer_reel.py",
+    "test_demarrage.py",
+    "test_macros_lecture.py",
+    "test_pauses_reel.py",
+]
+
+_exit = {"code": 0}
+
+
+def pytest_sessionfinish(session, exitstatus):
+    _exit["code"] = int(exitstatus)
+
+
+def pytest_unconfigure(config):
+    # Certains tests démarrent le fil des fenêtres de Vocea (Tk). À la fermeture de Python,
+    # Tk se bloque s'il tourne encore dans un autre fil : pytest ne rendrait jamais la main.
+    # Les résultats sont déjà affichés ici : on quitte directement, avec le bon code.
+    if any(t.name == "fenetres" and t.is_alive() for t in threading.enumerate()):
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(_exit["code"])

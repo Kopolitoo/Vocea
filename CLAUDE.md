@@ -41,8 +41,11 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
 
 - **Lire `logs/vocea.log` avant de deviner** la cause d'une erreur de reconnaissance.
 - Méthode : écrire ou adapter un test, corriger, relancer les tests.
-- Tests : `.venv\Scripts\python.exe -m pytest tests` (les tests `*_reel.py`, `bout_en_bout`
-  et `demarrage` demandent des fichiers WAV ou le GPU : voir `README.md`).
+- Tests : `.venv\Scripts\python.exe -m pytest tests` (≈ 10 s). Les scripts d'essai réels
+  (`*_reel.py`, `bout_en_bout`, `demarrage`, `macros_lecture`) sont ignorés par
+  `tests/conftest.py` et se lancent à la main. GitHub lance les mêmes tests sous Windows à
+  chaque envoi sur `main` et chaque pull request (`.github/workflows/tests.yml`) : un test ne
+  doit dépendre ni des fichiers personnels, ni des modèles, ni du GPU.
 - Lancer pour essayer : `lancer_console.bat` (journal visible). Une seule instance à la fois :
   arrêter Vocea avant de relancer.
 - Toujours dire ce qui n'a pas été testé, ne jamais promettre un comportement non vérifié.

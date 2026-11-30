@@ -90,7 +90,7 @@ def test_combos():
 
 def test_config_charge():
     cfg = Config()
-    assert "pam" in cfg.commands_global
+    assert "copie ça" in cfg.commands_global          # fournie avec Vocea (pas une commande personnelle)
     assert cfg.system_phrases()["au repos"] == "repos"
     assert cfg.app_settings("Claude.exe").get("retour_ligne") == "shift+enter"
     assert "palette de commandes" in cfg.commands_for("code.exe")
