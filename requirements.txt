@@ -10,3 +10,4 @@ pynput>=1.8
 pyyaml
 rapidfuzz
 pyperclip
+comtypes

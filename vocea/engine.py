@@ -491,6 +491,17 @@ class Engine:
                 self._diag(seg, info, type="liste", texte=text, app=exe)
                 self._run_list(steps, normalize_phrase(vtext))
                 return
+            clic = lists.parse_click(vtext)
+            if clic:
+                # vos commandes d'abord (« clic droit », « double clic »…), sinon l'élément de l'écran
+                phrase = match_text(vtext, cands, fuzzy)
+                if phrase:
+                    log.info("Commande (Whisper) : %s", phrase)
+                    self._execute(phrase, sysmap, cmds)
+                else:
+                    self._diag(seg, info, type="cliquer", texte=text, app=exe)
+                    self.click_by_name(*clic)
+                return
             target = lists.parse_open(vtext)
             if target:
                 # « ouvre l'explorateur de commandes » est une commande, pas un programme à chercher
@@ -707,6 +718,26 @@ class Engine:
                 confirm_ui.close_confirm()
         except Exception:
             pass
+
+    def click_by_name(self, target: str, button: str = "left", double: bool = False) -> bool:
+        """« cliquer valider » : clique sur l'élément de la fenêtre active qui porte ce nom."""
+        from . import ecran
+        hwnd = winapi.foreground_window()
+        self.last_heard = f"cliquer {target}"
+        try:
+            ok, msg = ecran.find_and_click(hwnd, target, button, double)
+        except Exception:
+            log.exception("Cliquer « %s »", target)
+            ok, msg = False, f"« {target} » : lecture de la fenêtre impossible"
+        if ok:
+            self._show("commande", ("double clic : " if double else "clic droit : " if button == "right"
+                                    else "clic : ") + msg)
+        else:
+            self._sound("erreur")
+            self._show("ignore", msg)
+        self.reset_context()          # le curseur de saisie a pu changer de place
+        self._notify()
+        return ok
 
     def type_secret(self, name: str) -> None:
         """Tape un secret du coffre de Windows, après Windows Hello. Le secret n'est jamais

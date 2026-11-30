@@ -337,6 +337,34 @@ class AppIndex:
             os.startfile(entry["cible"])
 
 
+# ======================================================================= cliquer sur un élément
+CLICK_TRIGGERS = {"cliquer", "clique", "cliquez", "cliques", "clic", "click", "cliquer", "clique"}
+CLICK_FILLERS = {"sur", "le", "la", "les", "l", "un", "une", "du", "de", "bouton", "menu", "lien",
+                 "onglet", "case", "element", "icone"}
+
+
+def parse_click(text: str) -> tuple[str, str, bool] | None:
+    """« clique sur le bouton Valider » -> ("valider", "left", False) ;
+    « clic droit sur Fichier » -> ("fichier", "right", False) ; « double clic sur Ouvrir » -> double.
+    None si ce n'est pas « cliquer … » (ou s'il n'y a pas de nom : « clic droit » est une commande)."""
+    tokens = canon(text).split()
+    double = False
+    if tokens[:1] == ["double"]:
+        double, tokens = True, tokens[1:]
+    if len(tokens) < 2 or tokens[0] not in CLICK_TRIGGERS:
+        return None
+    rest, button = tokens[1:], "left"
+    if rest[:1] in (["droit"], ["droite"]):
+        button, rest = "right", rest[1:]
+    elif rest[:1] in (["gauche"],):
+        rest = rest[1:]
+    while rest and rest[0] in CLICK_FILLERS:
+        rest = rest[1:]
+    if not rest or len(rest) > 6:
+        return None
+    return " ".join(rest), button, double
+
+
 def parse_open(text: str) -> str | None:
     """« ouvre le programme Brave » -> « brave » ; None si ce n'est pas une commande « ouvrir »."""
     tokens = canon(text).split()

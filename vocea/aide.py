@@ -37,7 +37,8 @@ SYSTEM_HELP = {
     "fin_macro": ("Macros", "Termine l'enregistrement de la macro"),
     "rejouer_macro": ("Macros", "Rejoue la dernière macro enregistrée"),
 }
-ORDER = ["Écoute", "Correction", "Ponctuation", "Fenêtres", "Raccourcis fournis", "Touches et symboles", "Alphabet",
+ORDER = ["Écoute", "Correction", "Ponctuation", "Cliquer", "Fenêtres", "Raccourcis fournis", "Touches et symboles",
+         "Alphabet",
          "Ouvrir un programme", "Nombres", "Code", "Secrets", "Ordinateur", "Macros", "Vocea", "Autres"]
 
 SPELLING_SHOWN = {"echo": "écho", "francois": "François", "noel": "Noël", "quebec": "Québec", "romeo": "Roméo"}
@@ -88,6 +89,14 @@ def build_sections(cfg) -> list[tuple[str, list[tuple[str, str]]]]:
         what = summarize(c.steps) + ("   — désactivée" if c.disabled else "")
         sec["Raccourcis fournis"].append((said, what))
 
+    sec["Cliquer"] += [
+        ("cliquer valider · clique sur le bouton Annuler · cliquez sur Fichier",
+         "Clique sur l'élément de la fenêtre qui porte ce nom (bouton, menu, lien, onglet…)"),
+        ("clic droit sur Fichier", "Clic droit sur l'élément nommé"),
+        ("double clic sur Documents", "Double clic sur l'élément nommé"),
+        ("(un nom partiel suffit : « cliquer enregistrer » → « Enregistrer sous… »)",
+         "Le pointeur revient ensuite à sa place"),
+    ]
     sec["Touches et symboles"] += KEYS_EXAMPLES
     sec["Alphabet"] += [("tape alpha bravo charlie · tape maj kilo oscar papa oscar lima", "abc · Kopol"),
                         ("tape maj roméo  (ou « majuscule »)", "R"),

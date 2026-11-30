@@ -74,6 +74,23 @@ Vocea écoute.
 - **Taper un symbole, une lettre, un chiffre** : « taper un trait » (-), « tape arobase »,
   « tape parenthèse ouvrante », « tape B », « tape majuscule b », « tape e accent aigu »,
   « tape sept ».
+- **Cliquer par son nom** : « cliquer valider », « clique sur le bouton Annuler », « clic droit
+  sur Fichier », « double clic sur Documents ». Vocea lit les noms des boutons, menus, liens,
+  onglets… de la fenêtre active et des menus ouverts (UI Automation de Windows, comme les
+  lecteurs d'écran), clique au centre puis remet le pointeur à sa place. Un nom partiel suffit ;
+  vos commandes de même nom passent avant. Introuvable : rien n'est tapé, la vignette le dit.
+- **Windows Hello et contrôle de compte** (« cliquer OK », « cliquer oui », « cliquer non ») :
+  Windows cache ces fenêtres et refuse
+  les clics simulés. Il faut l'**assistant d'accessibilité** `VoceaAcces.exe` (statut
+  « UIAccess », comme Dragon ou le Narrateur) : `outils\acces\installer.ps1` le compile, le signe
+  avec un certificat créé sur ce PC (clé privée supprimée ensuite), l'installe dans
+  `C:\Program Files\Vocea` (droits administrateur). Il n'agit que dans Windows Hello et la
+  question du contrôle de compte, et n'obéit qu'aux programmes du dossier de Vocea ; journal :
+  `%LOCALAPPDATA%\Vocea\acces.log`. Retirer : `outils\acces\desinstaller_admin.ps1` en
+  administrateur. Contrôle de compte : choisir le niveau « ne pas estomper mon Bureau » ; sur
+  le bureau sécurisé (écran assombri), aucun logiciel ne peut cliquer. Ses boutons restent
+  illisibles même pour l'assistant : « cliquer non » appuie sur Échap, « cliquer oui » sur
+  Maj+Tab puis Entrée (le focus est sur « Non » par défaut).
 - **Épeler** avec l'alphabet : alpha, bravo, charlie, delta, écho, François, golgoth, haricot,
   india, juliette, kilo, lima, mike, Noël, oscar, papa, Québec, Roméo, sierra, tango, uniforme,
   victor, wagon, xylophone, youpi, zoulou. « tape alpha » → a, « tape maj bravo » → B

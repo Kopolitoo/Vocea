@@ -31,6 +31,9 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
 - `winapi.py` : appels Windows (frappe Unicode, fenêtres, instance unique).
 - `tray.py`, `ui.py`, `editor.py`/`editor_model.py`, `learn*.py`, `reading_ui.py`,
   `overlay.py`, `confirm_ui.py` : icône et fenêtres (Tk).
+- `ecran.py` : « cliquer <nom> » (UI Automation, comtypes). `acces.py` + `outils/acces/` :
+  assistant UIAccess signé (Program Files\Vocea) pour cliquer dans Windows Hello ; à réinstaller
+  avec `outils/acces/installer.ps1` après toute modification de `VoceaAcces.cs`.
 - `dragon_import.py` : import du vocabulaire et des commandes Dragon (.txt, .xml, .dat).
 - `evaluation.py` : analyse des lectures guidées (taux d'erreur).
 

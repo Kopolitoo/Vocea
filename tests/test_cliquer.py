@@ -1,0 +1,133 @@
+"""« cliquer valider » : analyse de la phrase, choix de l'élément par son nom, aiguillage du moteur."""
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from vocea import ecran
+from vocea import engine as engine_mod
+from vocea.config import Config
+from vocea.ecran import Element, best_match, norm
+from vocea.engine import ACTIVE, Engine
+from vocea.lists import parse_click
+from vocea.textproc import TextProcessor
+
+
+@pytest.mark.parametrize("dit, attendu", [
+    ("Cliquer valider.", ("valider", "left", False)),
+    ("clique sur le bouton Valider", ("valider", "left", False)),
+    ("Cliquez sur Enregistrer sous", ("enregistrer sous", "left", False)),
+    ("Clique sur l'onglet Affichage", ("affichage", "left", False)),
+    ("clic droit sur Fichier", ("fichier", "right", False)),
+    ("double clic sur Ouvrir", ("ouvrir", "left", True)),
+])
+def test_phrase(dit, attendu):
+    assert parse_click(dit) == attendu
+
+
+@pytest.mark.parametrize("dit", ["clic droit", "double clic", "clic gauche", "pam", "valider",
+                                 "Clique sur le lien pour t'inscrire avant demain soir à vingt heures"])
+def test_pas_une_demande_de_clic(dit):
+    assert parse_click(dit) is None
+
+
+def els(*specs):
+    return [Element(n, t, (10 * i, 10, 10 * i + 8, 18), order=i) for i, (n, t) in enumerate(specs)]
+
+
+def test_noms():
+    assert norm("&Valider…") == "valider" and norm("Copier Ctrl+C") == "copier" and norm("Éditer") == "editer"
+    e = els(("Annuler", 50000), ("&Valider", 50000), ("Enregistrer sous…", 50011), ("Aide", 50005))
+    assert best_match("valider", e)[0].name == "&Valider"
+    assert best_match("Enregistrer", e)[0].name == "Enregistrer sous…"     # début du nom
+    assert best_match("valide", e)[0].name == "&Valider"                    # orthographe proche
+    assert best_match("aide", e)[0].kind == "lien"
+    assert best_match("imprimer", e)[0] is None
+
+
+def test_preference_bouton_puis_ordre():
+    e = els(("Ouvrir", 50007), ("Ouvrir", 50000), ("Ouvrir", 50000))
+    el, same = best_match("ouvrir", e)
+    assert el.control_type == 50000 and el.order == 1 and same == 3        # le premier bouton
+
+
+def test_fenetre_windows_hello_protegee(monkeypatch):
+    from vocea import acces, winapi
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "credentialuibroker.exe")
+    monkeypatch.setattr(ecran, "list_elements", lambda h: pytest.fail("ne doit pas lire la fenêtre"))
+    monkeypatch.setattr(acces, "available", lambda: False)          # assistant non installé
+    ok, msg = ecran.find_and_click(42, "ok")
+    assert not ok and "Prunel" in msg
+    calls = []
+    monkeypatch.setattr(acces, "available", lambda: True)           # assistant installé
+    monkeypatch.setattr(acces, "click", lambda name: calls.append(name) or (True, "cliqué"))
+    ok, msg = ecran.find_and_click(42, "ok")
+    assert ok and calls == ["ok"]
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "consent.exe")   # contrôle de compte : assistant
+    calls.clear()
+    ok, msg = ecran.find_and_click(42, "oui")
+    assert ok and calls == ["oui"] and "Contrôle de compte" in msg
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "")              # SYSTEM : nom illisible, classe
+    monkeypatch.setattr(ecran, "_class_name", lambda h: "Credential Dialog Xaml Host")
+    calls.clear()
+    assert ecran.find_and_click(42, "non")[0] and calls == ["non"]
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "logonui.exe")   # écran de connexion : jamais
+    calls.clear()
+    assert not ecran.find_and_click(42, "ok")[0] and calls == []
+
+
+def make_engine(monkeypatch, clicked, executed):
+    cfg = Config()
+    cfg.settings["sons"] = False
+    e = Engine(cfg)
+    e.text = TextProcessor(cfg.settings, cfg.vocab_words, cfg.vocab_replacements)
+    e.state = ACTIVE
+    typed = []
+    e.insert = lambda t, hwnd=None, exe=None: typed.append(t)
+    monkeypatch.setattr(engine_mod.winapi, "foreground_window", lambda: 42)
+    monkeypatch.setattr(engine_mod.winapi, "window_exe", lambda h: "notepad.exe")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(ecran, "find_and_click",
+                        lambda hwnd, t, b="left", d=False: clicked.append((t, b, d)) or (True, f"bouton « {t} »"))
+    orig = e._execute
+    e._execute = lambda p, s, c: executed.append(p) or None
+
+    class V:
+        def recognize(self, s, wake_only=False):
+            return "", 0.0
+    e.vosk = V()
+
+    def say(text):
+        class A:
+            def transcribe(self, s, hotwords="", prompt=""):
+                return text, {"duree_audio": 1.8, "temps": 0.3, "no_speech": 0.01, "logprob": -0.2}
+        e.asr = A()
+        e.handle(np.zeros(28000, dtype=np.float32), {"voix_ms": 1200, "proba_moy": 0.9, "fin": 0})
+    return say, typed
+
+
+def test_moteur_clique_par_nom(monkeypatch):
+    clicked, executed = [], []
+    say, typed = make_engine(monkeypatch, clicked, executed)
+    say("Cliquer valider.")
+    say("Clic droit sur Fichier.")
+    assert clicked == [("valider", "left", False), ("fichier", "right", False)] and typed == []
+
+
+def test_vos_commandes_d_abord(monkeypatch):
+    clicked, executed = [], []
+    say, typed = make_engine(monkeypatch, clicked, executed)
+    say("Clic droit.")                                  # commande fournie : clic droit sous le pointeur
+    assert clicked == [] and executed == ["clic droit"]
+
+
+def test_introuvable_rien_tape(monkeypatch):
+    clicked, executed = [], []
+    say, typed = make_engine(monkeypatch, clicked, executed)
+    monkeypatch.setattr(ecran, "find_and_click", lambda *a, **k: (False, "« imprimer » introuvable"))
+    say("Cliquer imprimer.")
+    assert typed == []                                   # jamais tapé comme du texte
