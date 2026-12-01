@@ -135,8 +135,9 @@ def _spell(tokens: list[str], upper_first: bool = False) -> str | None:
 
 
 def _just_one(tokens: list[str]) -> bool:
-    """« un » seul (ou « un trois fois ») : le chiffre 1, pas un article (« taper un » = « taper 1 »)."""
-    return bool(tokens) and tokens[0] in ("un", "une") and _count(tokens)[0] == tokens[:1]
+    """Dernier mot (avant « … fois ») qui ressemble à un article mais n'en est pas un :
+    « un » = le chiffre 1 (« taper un » = « taper 1 »), « l » = la lettre (« taper l »)."""
+    return bool(tokens) and (tokens[0] in ("un", "une") or tokens[0] in LETTER_NAMES)         and _count(tokens)[0] == tokens[:1]
 
 
 def parse_key(text: str) -> list[dict] | None:

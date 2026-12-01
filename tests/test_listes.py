@@ -207,3 +207,5 @@ def test_taper_un_est_le_chiffre_1():
     assert parse_key("taper un tiret") == [{"texte": "-"}]
     assert parse_key("taper un plus") == [{"texte": "+"}]
     assert parse_key("taper une étoile") == [{"texte": "*"}]
+    assert parse_key("taper l") == [{"texte": "l"}]                  # la lettre, pas « l' »
+    assert parse_key("taper majuscule l") == [{"texte": "L"}]

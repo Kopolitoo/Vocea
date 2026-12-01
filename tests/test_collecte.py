@@ -364,7 +364,7 @@ def test_fenetre_ajoute_un_theme_et_regle_les_repetitions(tk_root, monkeypatch, 
     collecte_ui.open_recorder(e, [])
     top = [w for w in tk_root.winfo_children() if "Enregistrer des phrases" in w.title()][-1]
     boutons = {b.cget("text"): b for b in _boutons(top)}
-    assert {"Alphabet", "Touches", "Symboles", "Combinaisons", "Commandes de Vocea"} <= set(boutons)
+    assert {"Alphabet", "Lettres", "Touches", "Symboles", "Combinaisons", "Commandes de Vocea"} <= set(boutons)
     boutons["Alphabet"].invoke()
     boutons["Alphabet"].invoke()                               # pas de doublons
     texte = [w for w in _tous(top) if w.winfo_class() == "Text"][0]

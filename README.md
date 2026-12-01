@@ -239,7 +239,7 @@ jour, avec un `index.jsonl` (`ecrit` = bon texte, `entendu` = ce que Whisper ava
 - **« enregistrer des phrases »** : écrivez des expressions ou des commandes (une
   par ligne), ou ajoutez-en d'un clic : *Mes mots et commandes difficiles*
   (commandes aux mots inconnus de Vosk, mots prioritaires du vocabulaire),
-  *Alphabet* (« taper alpha »… « taper zoulou »), *Touches*, *Symboles*,
+  *Alphabet* (« taper alpha »… « taper zoulou »), *Lettres* (« taper a », « taper b »…), *Touches*, *Symboles*,
   *Combinaisons* (« contrôle s », « alt F4 »), *Chiffres et accents*,
   *Ponctuation*, *Commandes de Vocea* (« efface ça », « au repos »…). Réglez le
   nombre de répétitions avec − et + (5 par défaut), *Commencer*, puis dites
