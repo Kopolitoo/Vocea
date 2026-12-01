@@ -32,10 +32,33 @@ LONG_SILENCE_S = 20.0
 COMPLETE_COVERAGE = 0.6    # part des mots de la phrase retrouvés dans ce qui a été compris
 COMPLETE_LENGTH = 0.9      # ou autant de mots compris (voix difficile : mots mal reconnus)
 
-# commandes vocales pendant la lecture (rien d'autre n'est exécuté)
-VOIX_SUIVANTE = ["phrase suivante", "suivante"]
-VOIX_RECOMMENCER = ["recommencer la phrase", "recommence la phrase", "recommencer"]
-VOIX_TERMINER = ["terminer la lecture", "termine la lecture", "terminer et analyser"]
+# Commandes vocales pendant la lecture (rien d'autre n'est exécuté). Reconnues dans une phrase
+# courte qui contient le mot clé : Whisper écrit « On va recommencer la phrase », « A recommencer
+# la phrase »… (lecture du 01/12/2026).
+VOICE_MAX_WORDS = 5
+VOICE_ACTIONS = [
+    ("recommencer", re.compile(r"\brecommen\w*|^encore$|^efface ça$")),
+    ("precedente", re.compile(r"\bpr[ée]c[ée]dente?\b|^(retour|revenir|reviens|en arri[eè]re|retour en arri[eè]re)$")),
+    ("suivante", re.compile(r"\bsuivante\b")),
+    ("terminer", re.compile(r"\btermin\w* (la lecture|et analyser)")),
+]
+
+
+def voice_action(text: str, expected: str = "") -> str | None:
+    """Commande dite pendant la lecture, ou None (phrase à lire, trop longue…)."""
+    norm = normalize_phrase(text)
+    if not norm or len(norm.split()) > VOICE_MAX_WORDS or norm in normalize_phrase(expected):
+        return None
+    for name, rx in VOICE_ACTIONS:
+        if rx.search(norm):
+            return name
+    return None
+
+
+def is_noise(text: str, expected: str = "") -> bool:
+    """Texte inventé par Whisper sur un bruit (« Merci d'avoir regardé cette vidéo ! »)."""
+    from .textproc import TextProcessor
+    return TextProcessor.is_hallucination(text) and coverage(text, expected) < 0.5
 
 
 def load_corpus(path=None) -> list[dict]:
@@ -68,14 +91,16 @@ class ReadingTracker:
     `save(index, segments, textes)` enregistre une phrase. Une pause au milieu d'une phrase ne fait
     plus avancer : on attend la suite, sauf si ce qui est dit est déjà la phrase suivante."""
 
-    def __init__(self, corpus: list[dict], save, clock=time.time) -> None:
+    def __init__(self, corpus: list[dict], save, clock=time.time, unsave=None) -> None:
         self.corpus, self.save, self.clock = corpus, save, clock
+        self.unsave = unsave or (lambda i: None)
         self.i = 0
-        self.saved = 0
-        self._voice = {normalize_phrase(p): a for a, ps in (("suivante", VOIX_SUIVANTE),
-                                                            ("recommencer", VOIX_RECOMMENCER),
-                                                            ("terminer", VOIX_TERMINER)) for p in ps}
+        self.saved_idx: set[int] = set()
         self.reset()
+
+    @property
+    def saved(self) -> int:
+        return len(self.saved_idx)
 
     @property
     def done(self) -> bool:
@@ -116,23 +141,42 @@ class ReadingTracker:
         """Enregistre la phrase en cours (s'il y a du son) et passe à la suivante."""
         if self.segs and not self.done:
             self.save(self.i, self.segs, self.texts)
-            self.saved += 1
+            self.saved_idx.add(self.i)
         self.i += 1
         self.reset()
         return "fini" if self.done else "suivante"
 
+    def previous(self) -> str:
+        """Revient à la phrase précédente (un bruit a fait passer) : elle est effacée et à relire."""
+        if self.done:
+            self.i = len(self.corpus)
+        if self.i > 0:
+            self.i -= 1
+            if self.i in self.saved_idx:
+                self.unsave(self.i)
+                self.saved_idx.discard(self.i)
+        self.reset()
+        return "precedente"
+
     def add(self, audio, text: str) -> str:
-        """Une prise de parole. Renvoie : « suivante », « recommencer », « terminer » (dits à la voix),
+        """Une prise de parole. Renvoie : « suivante », « recommencer », « precedente », « terminer »
+        (dits à la voix), « bruit » (ignoré),
         « suite_detectee » (la phrase suivante a commencé), « ajoute » ou « fini »."""
         if self.done:
             return "fini"
-        action = self._voice.get(normalize_phrase(text))
-        if action and normalize_phrase(text) not in normalize_phrase(self.expected):
-            if action == "suivante":
-                return self.next()
-            if action == "recommencer":
-                self.reset()
+        action = voice_action(text, self.expected)
+        if action == "suivante":
+            return self.next()
+        if action == "recommencer":
+            self.reset()
             return action
+        if action == "precedente":
+            return self.previous()
+        if action:
+            return action
+        if is_noise(text, self.expected):
+            log.info("Lecture : « %s » ignoré (bruit)", text)
+            return "bruit"
         status = "ajoute"
         if self._starts_next(text):
             log.info("Lecture : « %s » est déjà la phrase suivante", text)
@@ -220,7 +264,20 @@ def _build(master, engine: "Engine") -> None:
         with open(session / "session.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
-    tracker = ReadingTracker(corpus, save)
+    def unsave(i):
+        """Efface la phrase i déjà enregistrée (son et ligne de session.jsonl)."""
+        name = f"{i + 1:02d}.wav"
+        try:
+            (session / name).unlink()
+        except OSError:
+            pass
+        path = session / "session.jsonl"
+        if path.exists():
+            keep = [l for l in path.read_text(encoding="utf-8").splitlines()
+                    if l and json.loads(l).get("n") != i + 1]
+            path.write_text("".join(l + "\n" for l in keep), encoding="utf-8")
+
+    tracker = ReadingTracker(corpus, save, unsave=unsave)
 
     s = ui.scale()
     root = tk.Toplevel(master)
@@ -243,15 +300,16 @@ def _build(master, engine: "Engine") -> None:
     ttk.Label(root, textvariable=heard, wraplength=1400).grid(row=3, column=0, sticky="w", **pad)
     bar = ttk.Frame(root)
     bar.grid(row=4, column=0, sticky="we", padx=16, pady=12)
-    redo = ttk.Button(bar, text="Recommencer la phrase", style="Big.TButton")
-    skip = ttk.Button(bar, text="Phrase suivante", style="Big.TButton")
+    back = ttk.Button(bar, text="◀ Phrase précédente", style="Big.TButton")
+    redo = ttk.Button(bar, text="Recommencer", style="Big.TButton")
+    skip = ttk.Button(bar, text="Phrase suivante ▶", style="Big.TButton")
     pause = ttk.Button(bar, text="Pause", style="Big.TButton")
     finish = ttk.Button(bar, text="Terminer et analyser", style="Big.TButton")
-    for b in (redo, skip, pause, finish):
+    for b in (back, redo, skip, pause, finish):
         b.pack(side="left", padx=6)
-    ttk.Label(root, style="Muted.TLabel", text="À la voix : « phrase suivante », « recommencer la phrase », "
-              "« terminer la lecture ». Une pause au milieu d'une phrase ne fait pas passer à la suivante."
-              ).grid(row=5, column=0, sticky="w", **pad)
+    ttk.Label(root, style="Muted.TLabel", text="À la voix : « suivante », « recommence », « retour » "
+              "(phrase précédente), « terminer la lecture ». Une pause au milieu d'une phrase ne fait pas "
+              "passer à la suivante.").grid(row=5, column=0, sticky="w", **pad)
 
     def show():
         if tracker.done:
@@ -280,6 +338,12 @@ def _build(master, engine: "Engine") -> None:
                 show()
                 if res == "ajoute":
                     status.set("…")
+                elif res == "precedente":
+                    status.set("Retour à la phrase précédente : relisez-la")
+                elif res == "recommencer":
+                    status.set("On recommence la phrase")
+                elif res == "bruit":
+                    status.set("Bruit ignoré")
                 elif res == "suite_detectee":
                     status.set("Phrase précédente enregistrée ✓ (vous étiez déjà à la suivante)")
         except queue.Empty:
@@ -324,7 +388,7 @@ def _build(master, engine: "Engine") -> None:
             progress.set(f"{tracker.saved} phrases enregistrées dans data/lecture/{session.name}")
             status.set("")
             heard.set("")
-            for b in (redo, skip, pause, finish):
+            for b in (back, redo, skip, pause, finish):
                 b.config(state="disabled")
             run_analysis(session)
             root.after(6000, close)
@@ -341,6 +405,12 @@ def _build(master, engine: "Engine") -> None:
         tracker.reset()
         show()
 
+    def manual_back():
+        tracker.previous()
+        show()
+        status.set("Retour à la phrase précédente : relisez-la")
+
+    back.config(command=manual_back)
     redo.config(command=manual_redo)
     skip.config(command=manual_next)
     pause.config(command=toggle_pause)

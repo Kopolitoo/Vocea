@@ -51,7 +51,7 @@ HALLUCINATIONS = [
     for p in (r"amara\.org", r"sous-?titr", r"abonnez-vous", r"merci d'avoir regard", r"^\W*$",
               r"(à|a) bientôt pour (une|un) (nouvelle|nouveau|prochaine?) (vidéo|épisode)",
               r"n['’]oubliez pas de (vous abonner|liker|mettre un pouce)", r"(likez|partagez) (la|cette) vidéo",
-              r"merci (de|d['’]avoir) (regardé|suivi|écouté) (cette|la) vidéo", r"thanks? for watching")
+              r"(merci|remercie) (de|d['’]avoir) (regardé|suivi|écouté) (cette|la) vidéo", r"thanks? for watching")
 ]
 # Phrases de fin de vidéo que Whisper « entend » sur un son BREF (« virgule » -> « d'être ici
 # aujourd'hui. Merci. ») : rejetées seulement si la voix a duré moins de 1,5 s, car une vraie

@@ -24,7 +24,11 @@ class Horloge:
 def lecteur():
     h = Horloge()
     saved = []
-    tr = ReadingTracker(CORPUS, lambda i, segs, texts: saved.append((i, list(texts))), clock=h)
+
+    def unsave(i):
+        saved[:] = [x for x in saved if x[0] != i]
+
+    tr = ReadingTracker(CORPUS, lambda i, segs, texts: saved.append((i, list(texts))), clock=h, unsave=unsave)
     return tr, h, saved
 
 
@@ -80,7 +84,7 @@ def test_tres_long_silence_passe_a_la_suite():
 def test_commandes_vocales():
     tr, h, saved = lecteur()
     tr.add("a", "Il est parti")
-    assert tr.add("x", "Recommencer la phrase.") == "recommencer"
+    assert tr.add("x", "On va recommencer la phrase.") == "recommencer"     # entendu le 01/12
     assert tr.texts == []
     tr.add("a", "Il est parti")
     assert tr.add("x", "Phrase suivante.") == "suivante"
@@ -137,16 +141,62 @@ def test_fenetre(tk_root, tmp_path, monkeypatch):
                 boutons[c.cget("text")] = c
             tous(c)
     tous(top)
-    assert {"Recommencer la phrase", "Phrase suivante", "Pause", "Terminer et analyser"} <= set(boutons)
+    assert {"◀ Phrase précédente", "Recommencer", "Phrase suivante ▶", "Pause",
+            "Terminer et analyser"} <= set(boutons)
     e.learning(np.zeros(1600, dtype=np.float32), "Il est parti.")
     for _ in range(3):
         tk_root.update()
         top.after(120)
         tk_root.update()
-    boutons["Phrase suivante"].invoke()
+    boutons["Phrase suivante ▶"].invoke()
     session = next((tmp_path / "lecture").iterdir())
     lignes = (session / "session.jsonl").read_text(encoding="utf-8").splitlines()
     assert json.loads(lignes[0])["lire"] == "Il est parti."          # le corpus du test, pas celui de config/
     assert json.loads(lignes[0])["direct"] == ["Il est parti."]
     assert (session / "01.wav").exists()
+    boutons["◀ Phrase précédente"].invoke()                       # un bruit avait fait passer
+    assert (session / "session.jsonl").read_text(encoding="utf-8") == ""
+    assert not (session / "01.wav").exists()
+    e.learning(np.zeros(1600, dtype=np.float32), "Il est parti.")
+    for _ in range(3):
+        tk_root.update()
+        top.after(120)
+        tk_root.update()
+    boutons["Phrase suivante ▶"].invoke()
+    assert (session / "01.wav").exists()
     boutons["Terminer et analyser"].invoke()
+
+
+def test_formes_entendues_des_commandes_vocales():
+    from vocea.reading_ui import voice_action
+    for t in ("On recommence la phrase.", "On va recommencer la phrase.", "A recommencer la phrase.",
+              "Recommence.", "Encore."):
+        assert voice_action(t, CORPUS[0]["lire"]) == "recommencer", t
+    for t in ("Retour.", "Phrase précédente.", "Revenir.", "En arrière."):
+        assert voice_action(t, CORPUS[0]["lire"]) == "precedente", t
+    assert voice_action("Phrase suivante.") == "suivante"
+    # une phrase à lire n'est jamais une commande
+    assert voice_action("Il faut retirer cette erreur puis tester la nouvelle version.") is None
+    assert voice_action("Retour", "Retour à la maison.") is None
+
+
+def test_retour_a_la_phrase_precedente():
+    tr, h, saved = lecteur()
+    tr.add("a", CORPUS[0]["lire"])
+    attendre(tr, h, 1.5)
+    assert tr.i == 1 and [x[0] for x in saved] == [0]
+    tr.add("b", "C'est simple")
+    assert tr.add("x", "Retour.") == "precedente"
+    assert tr.i == 0 and tr.texts == [] and saved == []          # la phrase 1 est effacée, à relire
+    tr.add("a", CORPUS[0]["lire"])
+    attendre(tr, h, 1.5)
+    assert [x[0] for x in saved] == [0] and tr.i == 1
+    assert tr.previous() == "precedente" and tr.previous() == "precedente" and tr.i == 0   # déjà au début
+
+
+def test_bruit_ignore():
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est parti et elle est restée à la maison.")
+    assert tr.add("n", "Merci d'avoir regardé cette vidéo !") == "bruit"
+    assert tr.add("n", "Je vous remercie d'avoir regardé cette vidéo !") == "bruit"
+    assert tr.texts == ["Il est parti et elle est restée à la maison."]

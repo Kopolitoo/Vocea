@@ -274,9 +274,12 @@ affiche une à une des phrases pièges (`config/lecture.txt`, modifiable) :
 lisez-les naturellement, Vocea passe à la suivante tout seul après un silence,
 quand la phrase a été entendue. Une pause au milieu d'une phrase ne fait pas passer
 à la suivante : Vocea attend la suite (jusqu'à 20 s). Si vous commencez la phrase
-suivante sans finir, il s'en aperçoit et range chaque morceau à sa place. À la
-voix : « phrase suivante », « recommencer la phrase », « terminer la lecture »
-(ou les gros boutons). Pendant la lecture, rien n'est tapé ni exécuté.
+suivante sans finir, il s'en aperçoit et range chaque morceau à sa place. Un bruit
+vous a fait passer trop tôt ? **« retour »** (ou « phrase précédente », ou le bouton
+◀) efface la phrase précédente et la fait relire. Autres commandes à la voix :
+« suivante », « recommence » (ou « encore »), « terminer la lecture » ; et les gros
+boutons. Les textes inventés par Whisper sur un bruit (« Merci d'avoir regardé cette
+vidéo ») sont ignorés. Pendant la lecture, rien n'est tapé ni exécuté.
 
 À la fin (ou « Terminer et analyser »), une analyse compare chaque phrase au
 texte d'origine — en direct, puis avec plusieurs modèles et réglages — et ouvre
