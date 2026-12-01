@@ -5,17 +5,18 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import re
 import subprocess
 import sys
-import threading
 import time
 import wave
+from collections import Counter
 from datetime import datetime
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .config import CONFIG_DIR, ROOT
+from .config import CONFIG_DIR, ROOT, normalize_phrase
 
 if TYPE_CHECKING:
     from .engine import Engine
@@ -25,12 +26,21 @@ CORPUS_FILE = CONFIG_DIR / "lecture.txt"
 SESSIONS_DIR = ROOT / "data" / "lecture"
 _lock = None   # créé à la demande (ui.SingleWindow)
 END_SILENCE_S = 1.2        # silence après la phrase entendue en entier avant de passer à la suite
-LONG_SILENCE_S = 4.0       # silence au-delà duquel on passe même si la phrase semble incomplète
+# Phrase incomplète : on attend la suite. Avant, on passait après 4 s : une pause au milieu d'une
+# phrase décalait toute la lecture d'une phrase (session du 27/11/2026).
+LONG_SILENCE_S = 20.0
+COMPLETE_COVERAGE = 0.6    # part des mots de la phrase retrouvés dans ce qui a été compris
+COMPLETE_LENGTH = 0.9      # ou autant de mots compris (voix difficile : mots mal reconnus)
+
+# commandes vocales pendant la lecture (rien d'autre n'est exécuté)
+VOIX_SUIVANTE = ["phrase suivante", "suivante"]
+VOIX_RECOMMENCER = ["recommencer la phrase", "recommence la phrase", "recommencer"]
+VOIX_TERMINER = ["terminer la lecture", "termine la lecture", "terminer et analyser"]
 
 
-def load_corpus(path=CORPUS_FILE) -> list[dict]:
+def load_corpus(path=None) -> list[dict]:
     items = []
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
+    for line in (path or CORPUS_FILE).read_text(encoding="utf-8-sig").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -38,6 +48,113 @@ def load_corpus(path=CORPUS_FILE) -> list[dict]:
         lire, attendu = lire.strip(), attendu.strip() or lire.strip()
         items.append({"lire": lire, "attendu": attendu})
     return items
+
+
+def _words(s: str) -> list[str]:
+    s = s.replace("’", "'").lower()
+    return re.findall(r"[\w'%€-]+", s)
+
+
+def coverage(heard: str, expected: str) -> float:
+    """Part des mots attendus retrouvés dans le texte compris (dans n'importe quel ordre)."""
+    exp, got = Counter(_words(expected)), Counter(_words(heard))
+    n = sum(exp.values())
+    return sum(min(c, got[w]) for w, c in exp.items()) / n if n else 1.0
+
+
+class ReadingTracker:
+    """Rattache chaque prise de parole à la bonne phrase et décide quand passer à la suivante.
+
+    `save(index, segments, textes)` enregistre une phrase. Une pause au milieu d'une phrase ne fait
+    plus avancer : on attend la suite, sauf si ce qui est dit est déjà la phrase suivante."""
+
+    def __init__(self, corpus: list[dict], save, clock=time.time) -> None:
+        self.corpus, self.save, self.clock = corpus, save, clock
+        self.i = 0
+        self.saved = 0
+        self._voice = {normalize_phrase(p): a for a, ps in (("suivante", VOIX_SUIVANTE),
+                                                            ("recommencer", VOIX_RECOMMENCER),
+                                                            ("terminer", VOIX_TERMINER)) for p in ps}
+        self.reset()
+
+    @property
+    def done(self) -> bool:
+        return self.i >= len(self.corpus)
+
+    @property
+    def expected(self) -> str:
+        return self.corpus[self.i]["lire"] if not self.done else ""
+
+    @property
+    def heard(self) -> str:
+        return " ".join(self.texts)
+
+    def reset(self) -> None:
+        self.segs: list = []
+        self.texts: list[str] = []
+        self.last = 0.0
+
+    def complete(self) -> bool:
+        heard, exp = self.heard, self.expected
+        return (coverage(heard, exp) >= COMPLETE_COVERAGE
+                or len(_words(heard)) >= COMPLETE_LENGTH * max(len(_words(exp)), 1))
+
+    def _starts_next(self, text: str) -> bool:
+        """Ce qui vient d'être dit est-il déjà la phrase suivante (le reste de celle-ci sauté) ?"""
+        if self.i + 1 >= len(self.corpus) or not self.texts:
+            return False
+        seg = _words(text)
+        if len(seg) < 2:
+            return False
+        rest = Counter(_words(self.expected)) - Counter(_words(self.heard))
+        nxt = Counter(_words(self.corpus[self.i + 1]["lire"]))
+        in_rest = sum(min(c, rest[w]) for w, c in Counter(seg).items()) / len(seg)
+        in_next = sum(min(c, nxt[w]) for w, c in Counter(seg).items()) / len(seg)
+        return in_next >= 0.6 and in_next >= in_rest + 0.3
+
+    def next(self) -> str:
+        """Enregistre la phrase en cours (s'il y a du son) et passe à la suivante."""
+        if self.segs and not self.done:
+            self.save(self.i, self.segs, self.texts)
+            self.saved += 1
+        self.i += 1
+        self.reset()
+        return "fini" if self.done else "suivante"
+
+    def add(self, audio, text: str) -> str:
+        """Une prise de parole. Renvoie : « suivante », « recommencer », « terminer » (dits à la voix),
+        « suite_detectee » (la phrase suivante a commencé), « ajoute » ou « fini »."""
+        if self.done:
+            return "fini"
+        action = self._voice.get(normalize_phrase(text))
+        if action and normalize_phrase(text) not in normalize_phrase(self.expected):
+            if action == "suivante":
+                return self.next()
+            if action == "recommencer":
+                self.reset()
+            return action
+        status = "ajoute"
+        if self._starts_next(text):
+            log.info("Lecture : « %s » est déjà la phrase suivante", text)
+            self.next()
+            status = "suite_detectee"
+        self.segs.append(audio)
+        self.texts.append(text)
+        self.last = self.clock()
+        return status
+
+    def tick(self, speaking: bool = False) -> str:
+        """Appelé régulièrement : « enregistre » (phrase finie, on passe), « continuez »
+        (phrase incomplète, on attend), « fini » ou « »."""
+        if self.done or not self.segs or speaking:
+            return ""
+        silence = self.clock() - self.last
+        complete = self.complete()
+        if (complete and silence >= END_SILENCE_S) or silence >= LONG_SILENCE_S:
+            return "fini" if self.next() == "fini" else "enregistre"
+        if not complete and silence >= END_SILENCE_S:
+            return "continuez"
+        return ""
 
 
 def run_analysis(session_dir) -> None:
@@ -73,9 +190,20 @@ def open_reading(engine: "Engine") -> None:
     ui.run(build)
 
 
+def save_wav(path, segs) -> None:
+    audio = np.concatenate(segs)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
+
+
 def _build(master, engine: "Engine") -> None:
     import tkinter as tk
     from tkinter import ttk
+
+    from . import ui
 
     corpus = load_corpus()
     session = SESSIONS_DIR / datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -83,67 +211,55 @@ def _build(master, engine: "Engine") -> None:
     (session / "corpus.txt").write_text(CORPUS_FILE.read_text(encoding="utf-8-sig"), encoding="utf-8")
 
     q: "queue.Queue[tuple]" = queue.Queue()
-    st = {"i": 0, "segs": [], "texts": [], "last": 0.0, "paused": False, "done": 0, "open": True}
+    st = {"paused": False, "open": True}
 
-    from . import ui
+    def save(i, segs, texts):
+        name = f"{i + 1:02d}.wav"
+        save_wav(session / name, segs)
+        rec = dict(corpus[i], n=i + 1, fichier=name, direct=list(texts))
+        with open(session / "session.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+    tracker = ReadingTracker(corpus, save)
+
+    s = ui.scale()
     root = tk.Toplevel(master)
     ui.prepare(root)
     root.title("Vocea — Lecture guidée")
     root.attributes("-topmost", True)
     root.geometry("+80+80")
+    st_ = ttk.Style(root)
+    st_.configure("Big.TButton", font=("Segoe UI", 15), padding=(int(22 * s), int(14 * s)))
     pad = {"padx": 16, "pady": 6}
 
-    progress = tk.StringVar()
+    progress = tk.StringVar(root)
     ttk.Label(root, textvariable=progress).grid(row=0, column=0, sticky="w", **pad)
-    sentence = tk.StringVar()
+    sentence = tk.StringVar(root)
     ttk.Label(root, textvariable=sentence, font=("Segoe UI", 20), wraplength=1400, justify="left",
               anchor="w").grid(row=1, column=0, sticky="we", padx=16, pady=14)
-    status = tk.StringVar()
-    ttk.Label(root, textvariable=status, font=("Segoe UI", 11, "bold")).grid(row=2, column=0, sticky="w", **pad)
-    heard = tk.StringVar()
+    status = tk.StringVar(root)
+    ttk.Label(root, textvariable=status, font=("Segoe UI", 12, "bold")).grid(row=2, column=0, sticky="w", **pad)
+    heard = tk.StringVar(root)
     ttk.Label(root, textvariable=heard, wraplength=1400).grid(row=3, column=0, sticky="w", **pad)
     bar = ttk.Frame(root)
     bar.grid(row=4, column=0, sticky="we", padx=16, pady=12)
-    redo = ttk.Button(bar, text="Recommencer la phrase")
-    skip = ttk.Button(bar, text="Phrase suivante")
-    pause = ttk.Button(bar, text="Pause")
-    finish = ttk.Button(bar, text="Terminer et analyser")
+    redo = ttk.Button(bar, text="Recommencer la phrase", style="Big.TButton")
+    skip = ttk.Button(bar, text="Phrase suivante", style="Big.TButton")
+    pause = ttk.Button(bar, text="Pause", style="Big.TButton")
+    finish = ttk.Button(bar, text="Terminer et analyser", style="Big.TButton")
     for b in (redo, skip, pause, finish):
-        b.pack(side="left", padx=4)
+        b.pack(side="left", padx=6)
+    ttk.Label(root, style="Muted.TLabel", text="À la voix : « phrase suivante », « recommencer la phrase », "
+              "« terminer la lecture ». Une pause au milieu d'une phrase ne fait pas passer à la suivante."
+              ).grid(row=5, column=0, sticky="w", **pad)
 
     def show():
-        i = st["i"]
-        if i >= len(corpus):
+        if tracker.done:
             return
-        progress.set(f"Phrase {i + 1} / {len(corpus)}   —   lisez à voix haute, naturellement")
-        sentence.set(corpus[i]["lire"])
+        progress.set(f"Phrase {tracker.i + 1} / {len(corpus)}   —   lisez à voix haute, naturellement")
+        sentence.set(tracker.expected)
         status.set("J'écoute…" if not st["paused"] else "En pause")
-        heard.set("")
-
-    def reset_sentence():
-        st["segs"], st["texts"], st["last"] = [], [], 0.0
-        show()
-
-    def save_sentence():
-        i = st["i"]
-        audio = np.concatenate(st["segs"])
-        name = f"{i + 1:02d}.wav"
-        with wave.open(str(session / name), "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(16000)
-            w.writeframes((np.clip(audio, -1, 1) * 32767).astype(np.int16).tobytes())
-        rec = dict(corpus[i], n=i + 1, fichier=name, direct=st["texts"])
-        with open(session / "session.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-        st["done"] += 1
-
-    def next_sentence():
-        st["i"] += 1
-        if st["i"] >= len(corpus):
-            end()
-            return
-        reset_sentence()
+        heard.set("Compris : " + tracker.heard if tracker.texts else "")
 
     def on_segment(audio, text):
         q.put((audio, text))
@@ -152,28 +268,31 @@ def _build(master, engine: "Engine") -> None:
         try:
             while True:
                 audio, text = q.get_nowait()
-                if st["paused"] or st["i"] >= len(corpus):
+                if st["paused"] or tracker.done:
                     continue
-                st["segs"].append(audio)
-                st["texts"].append(text)
-                st["last"] = time.time()
-                heard.set("Compris : " + " ".join(st["texts"]))
-                status.set("…")
+                res = tracker.add(audio, text)
+                if res == "terminer":
+                    end()
+                    return
+                if res == "fini":
+                    end()
+                    return
+                show()
+                if res == "ajoute":
+                    status.set("…")
+                elif res == "suite_detectee":
+                    status.set("Phrase précédente enregistrée ✓ (vous étiez déjà à la suivante)")
         except queue.Empty:
             pass
-        speaking = bool(engine.audio and engine.audio.speaking)
-        if st["segs"] and not speaking and st["i"] < len(corpus):
-            silence = time.time() - st["last"]
-            expected = max(len(corpus[st["i"]]["lire"].split()), 1)
-            heard_n = len(" ".join(st["texts"]).split())
-            # on attend d'avoir entendu l'essentiel de la phrase (une pause au milieu ne coupe plus)
-            complete = heard_n >= 0.7 * expected
-            if (complete and silence >= END_SILENCE_S) or silence >= LONG_SILENCE_S:
-                save_sentence()
-                status.set("Enregistré ✓")
-                next_sentence()
-            elif not complete and silence >= END_SILENCE_S:
-                status.set("Continuez… (ou « Phrase suivante »)")
+        res = tracker.tick(bool(engine.audio and engine.audio.speaking))
+        if res == "fini":
+            end()
+            return
+        if res == "enregistre":
+            show()
+            status.set("Enregistré ✓")
+        elif res == "continuez":
+            status.set("Continuez… (ou « phrase suivante »)")
         if st["open"]:
             root.after(100, poll)
 
@@ -185,7 +304,8 @@ def _build(master, engine: "Engine") -> None:
         else:
             engine.start_learning(on_segment)
             pause.config(text="Pause")
-        reset_sentence()
+        tracker.reset()
+        show()
 
     def close():
         if st["open"]:
@@ -196,10 +316,12 @@ def _build(master, engine: "Engine") -> None:
 
     def end():
         engine.stop_learning()
-        if st["done"] and not st.get("analysing"):
+        if tracker.segs and not tracker.done:      # la phrase en cours, si elle a été lue
+            tracker.next()
+        if tracker.saved and not st.get("analysing"):
             st["analysing"] = True
             sentence.set("Merci ! Analyse en cours…\nLe rapport s'ouvrira dans votre navigateur (1 à 3 minutes).")
-            progress.set(f"{st['done']} phrases enregistrées dans data/lecture/{session.name}")
+            progress.set(f"{tracker.saved} phrases enregistrées dans data/lecture/{session.name}")
             status.set("")
             heard.set("")
             for b in (redo, skip, pause, finish):
@@ -210,11 +332,16 @@ def _build(master, engine: "Engine") -> None:
             close()
 
     def manual_next():
-        if st["segs"]:
-            save_sentence()
-        next_sentence()
+        if tracker.next() == "fini":
+            end()
+        else:
+            show()
 
-    redo.config(command=reset_sentence)
+    def manual_redo():
+        tracker.reset()
+        show()
+
+    redo.config(command=manual_redo)
     skip.config(command=manual_next)
     pause.config(command=toggle_pause)
     finish.config(command=end)
