@@ -174,11 +174,26 @@ class CorrectionTracker:
 
 
 def remove_sample(path: Path) -> None:
-    """Supprime un exemple (son WAV) ; sa ligne d'index est ensuite ignorée."""
+    """Supprime un exemple : son WAV et sa ligne d'index. Sans retirer la ligne, un nouvel exemple
+    enregistré dans la même milliseconde reprenait le nom du fichier supprimé et était compté deux
+    fois (vu sur la vérification GitHub, plus rapide)."""
+    path = Path(path)
     try:
-        Path(path).unlink()
+        path.unlink()
     except OSError:
         pass
+    index = path.parent / "index.jsonl"
+    if not index.exists():
+        return
+    keep = []
+    for line in index.read_text(encoding="utf-8").splitlines():
+        try:
+            if json.loads(line).get("fichier") == path.name:
+                continue
+        except ValueError:
+            pass
+        keep.append(line)
+    index.write_text("".join(l + "\n" for l in keep), encoding="utf-8")
 
 
 # ------------------------------------------------------- « Enregistrer des phrases »
