@@ -7,6 +7,8 @@ import os
 import sys
 import threading
 
+import pytest
+
 collect_ignore = [
     "test_apprentissage_reel.py",
     "test_bout_en_bout.py",
@@ -17,6 +19,17 @@ collect_ignore = [
 ]
 
 _exit = {"code": 0}
+
+
+@pytest.fixture(scope="session")
+def tk_root():
+    """Une seule racine Tk pour tous les tests : en créer une deuxième après la première
+    échoue sur les machines de GitHub (« Can't find a usable init.tcl »)."""
+    import tkinter as tk
+    r = tk.Tk()
+    r.withdraw()
+    yield r
+    r.destroy()
 
 
 def pytest_sessionfinish(session, exitstatus):

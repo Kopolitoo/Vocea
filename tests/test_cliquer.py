@@ -136,13 +136,13 @@ def test_introuvable_rien_tape(monkeypatch):
 
 
 # ---------------------------------------------------------------- fenêtres de Vocea (Tk)
-def test_boutons_tk_lus_directement():
+def test_boutons_tk_lus_directement(tk_root):
     """UI Automation ne voit pas les boutons Tk : Vocea les lit lui-même (« cliquer enregistrer »)."""
     import tkinter as tk
     from tkinter import ttk
     from vocea import ui
     from vocea.ecran import best_match
-    root = tk.Tk()
+    root = tk.Toplevel(tk_root)
     try:
         clics = []
         ttk.Button(root, text="Enregistrer", command=lambda: clics.append("ok")).pack()
