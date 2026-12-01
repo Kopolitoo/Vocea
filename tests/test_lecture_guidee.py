@@ -1,0 +1,152 @@
+"""Lecture guidée : une pause au milieu d'une phrase ne décale plus la suite (session du 27/11/2026)."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from vocea.reading_ui import ReadingTracker, coverage
+
+CORPUS = [{"lire": t, "attendu": t} for t in (
+    "Il est parti et elle est restée à la maison.",
+    "C'est simple et efficace, et c'est rapide.",
+    "Le chat de mes voisins est noir et blanc et il est gentil.",
+)]
+
+
+class Horloge:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def lecteur():
+    h = Horloge()
+    saved = []
+    tr = ReadingTracker(CORPUS, lambda i, segs, texts: saved.append((i, list(texts))), clock=h)
+    return tr, h, saved
+
+
+def attendre(tr, h, secondes):
+    res = []
+    for _ in range(int(secondes * 10)):
+        h.t += 0.1
+        r = tr.tick()
+        if r:
+            res.append(r)
+    return res
+
+
+def test_pause_au_milieu_d_une_phrase():
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est parti !")
+    assert "continuez" in attendre(tr, h, 6)        # avant : passait à la suite au bout de 4 s
+    assert tr.i == 0 and saved == []
+    tr.add("b", "Et elle est restée à la maison.")
+    assert "enregistre" in attendre(tr, h, 1.5)
+    assert saved == [(0, ["Il est parti !", "Et elle est restée à la maison."])]
+    assert tr.i == 1
+
+
+def test_phrase_suivante_commencee_sans_finir():
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est parti")
+    assert tr.add("b", "C'est simple et efficace") == "suite_detectee"
+    assert saved == [(0, ["Il est parti"])]
+    assert tr.i == 1 and tr.texts == ["C'est simple et efficace"]
+
+
+def test_suite_de_la_meme_phrase_n_est_pas_la_suivante():
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est parti")
+    assert tr.add("b", "et elle est restée à la maison") == "ajoute"
+    assert tr.i == 0
+
+
+def test_phrase_complete_mal_reconnue_passe_quand_meme():
+    """Voix difficile : assez de mots compris, même faux, suffisent."""
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est partie est elle et resté a la maisons")
+    assert "enregistre" in attendre(tr, h, 1.5)
+
+
+def test_tres_long_silence_passe_a_la_suite():
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est parti")
+    assert "enregistre" in attendre(tr, h, 21)
+
+
+def test_commandes_vocales():
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est parti")
+    assert tr.add("x", "Recommencer la phrase.") == "recommencer"
+    assert tr.texts == []
+    tr.add("a", "Il est parti")
+    assert tr.add("x", "Phrase suivante.") == "suivante"
+    assert saved == [(0, ["Il est parti"])] and tr.i == 1
+    assert tr.add("x", "Terminer la lecture.") == "terminer"
+
+
+def test_fin_de_la_lecture():
+    tr, h, saved = lecteur()
+    for i, it in enumerate(CORPUS):
+        tr.add(str(i), it["lire"])
+        res = attendre(tr, h, 1.5)
+    assert res[-1] == "fini" and tr.done and len(saved) == 3
+    assert tr.add("z", "encore") == "fini"
+
+
+def test_couverture():
+    assert coverage("il est parti", CORPUS[0]["lire"]) == 0.3
+    assert coverage("", "") == 1.0
+
+
+def test_fenetre(tk_root, tmp_path, monkeypatch):
+    import json
+
+    import numpy as np
+
+    from vocea import reading_ui, ui
+    corpus = tmp_path / "lecture.txt"
+    corpus.write_text("# essai\nIl est parti.\nC'est simple.\n", encoding="utf-8")
+    monkeypatch.setattr(reading_ui, "CORPUS_FILE", corpus)
+    monkeypatch.setattr(reading_ui, "SESSIONS_DIR", tmp_path / "lecture")
+    monkeypatch.setattr(reading_ui, "run_analysis", lambda d: None)
+
+    class Moteur:
+        audio = None
+        learning = None
+
+        def start_learning(self, cb):
+            self.learning = cb
+
+        def stop_learning(self):
+            self.learning = None
+
+    e = Moteur()
+    reading_ui._lock = ui.SingleWindow()
+    reading_ui._lock._gen = 99
+    reading_ui._build(tk_root, e)
+    top = [w for w in tk_root.winfo_children() if "Lecture guidée" in w.title()][-1]
+    boutons = {}
+
+    def tous(w):
+        for c in w.winfo_children():
+            if c.winfo_class() == "TButton":
+                boutons[c.cget("text")] = c
+            tous(c)
+    tous(top)
+    assert {"Recommencer la phrase", "Phrase suivante", "Pause", "Terminer et analyser"} <= set(boutons)
+    e.learning(np.zeros(1600, dtype=np.float32), "Il est parti.")
+    for _ in range(3):
+        tk_root.update()
+        top.after(120)
+        tk_root.update()
+    boutons["Phrase suivante"].invoke()
+    session = next((tmp_path / "lecture").iterdir())
+    lignes = (session / "session.jsonl").read_text(encoding="utf-8").splitlines()
+    assert json.loads(lignes[0])["lire"] == "Il est parti."          # le corpus du test, pas celui de config/
+    assert json.loads(lignes[0])["direct"] == ["Il est parti."]
+    assert (session / "01.wav").exists()
+    boutons["Terminer et analyser"].invoke()
