@@ -229,3 +229,23 @@ def test_maj_plutot_que_majuscule():
     assert parse_key("taper contrôle maj sierra") == [{"touches": "ctrl+shift+s"}]
     v = vosk_phrases()
     assert v["taper maj b"] == [{"texte": "B"}] and v["taper maj bravo"] == [{"texte": "B"}]
+
+
+def test_sigles_de_whisper_pour_taper_une_lettre():
+    """« taper l » dit vite : Whisper écrit « TPL », « KPD », « TAPX », « Tapeka »… (enregistrements réels)."""
+    from vocea.lists import parse_key
+    for heard, want in [("TPL.", "l"), ("KPD.", "d"), ("TAPX.", "x"), ("Tapeka.", "k"), ("TAPEU", "u"),
+                        ("Tpk.", "k"), ("TPMJD.", "D"), ("KPA.", "a")]:
+        assert parse_key(heard) == [{"texte": want}], heard
+    # mots ordinaires et déclencheurs seuls : rien
+    for heard in ("Tapez.", "Taper", "tape", "Tapis.", "Top.", "TP", "Topics.", "Bonjour.", "Tapis grec."):
+        assert parse_key(heard) is None, heard
+
+
+def test_grec_seul_et_accents():
+    from vocea.lists import parse_key, vosk_phrases
+    assert parse_key("tape maj grec") == [{"texte": "Y"}]          # Vosk perd le « i » de « i grec »
+    v = vosk_phrases()
+    assert "tape accent circonflexe" not in v                      # entendu à la place de « e accent circonflexe »
+    assert v["taper e accent circonflexe"] == [{"texte": "ê"}] and v["tape c cedille"] == [{"texte": "ç"}]
+    assert parse_key("taper chapeau") == [{"texte": "^"}]

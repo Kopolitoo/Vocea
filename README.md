@@ -76,6 +76,11 @@ Vocea écoute.
 - **Taper un symbole, une lettre, un chiffre** : « tape moins » (-), « tape underscore » (_), « tape arobase »,
   « tape parenthèse ouvrante », « tape B », « taper maj bé » (B), « taper maj i grec » (Y), « tape e accent aigu »,
   « tape sept », « taper un » (le chiffre 1, comme « taper 1 »).
+  Les lettres simples (« taper bé ») se confondent à l'oreille (o/haut, q/k, c/s, j/g) :
+  l'alphabet phonétique (« taper oscar ») est plus sûr. Quand Whisper écrit un sigle comme
+  « TPL » ou « KPD », Vocea tape la dernière lettre ; en contrepartie, « TPE » ou « KPI »
+  dicté **seul** tape « e » ou « i » (dans une phrase, le sigle est écrit normalement).
+  « ^ » : « taper chapeau ».
 - **Cliquer par son nom** : « cliquer valider », « clique sur le bouton Annuler », « clic droit
   sur Fichier », « double clic sur Documents ». Vocea lit les noms des boutons, menus, liens,
   onglets… de la fenêtre active et des menus ouverts (UI Automation de Windows, comme les
