@@ -37,6 +37,13 @@ class VoskGrammar:
         self._word: dict[str, str] = {}
         self._back: dict[str, str] = {}
 
+    def unknown_words(self, phrases) -> list[str]:
+        """Mots des phrases absents du vocabulaire de Vosk (sans les nombres), dans l'ordre."""
+        if self.vocab is None:
+            return []
+        return list(dict.fromkeys(w for p in phrases for w in p.split()
+                                  if w not in self.vocab and not w[0].isdigit()))
+
     def _known(self, phrase: str) -> bool:
         if self.vocab is None:
             return True

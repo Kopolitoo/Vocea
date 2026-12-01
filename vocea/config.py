@@ -175,6 +175,9 @@ class Config:
         self.commands_app: dict[str, dict[str, object]] = {}
         self.vocab_words: list[str] = []
         self.vocab_priority: list[str] = []
+        # mots de vos commandes inconnus de Vosk (« zigouplouf », « glorbix »…) : ces commandes passent
+        # par Whisper, qui les reconnaît mieux s'ils sont dans ses mots favoris (rempli par le moteur)
+        self.command_words: list[str] = []
         self.vocab_replacements: dict[str, str] = {}
         self._mtimes: dict[Path, float] = {}
         self.reload()
@@ -286,5 +289,7 @@ class Config:
         """Mots favoris pour Whisper, présentés en français : une liste brute de mots
         anglais (GitHub, Python…) le faisait parfois basculer en anglais (mesuré sur une lecture réelle)."""
         n = int(self.section("reconnaissance").get("mots_favoris_max", 60))
-        words = list(dict.fromkeys(self.vocab_priority + self.vocab_words))[:n]
+        # mesuré sur 492 commandes enregistrées : 241 -> 286 bien comprises par Whisper,
+        # dictée de la lecture guidée 94 -> 88 erreurs (01/12/2026)
+        words = list(dict.fromkeys(self.vocab_priority + self.command_words + self.vocab_words))[:n]
         return ("Dictée en français. Vocabulaire : " + ", ".join(words) + ".") if words else ""

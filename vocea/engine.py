@@ -175,6 +175,7 @@ class Engine:
         punct = sorted(self.text.vosk_punct) if self.text is not None else []
         ordered = list(sysmap) + sorted(self.cfg.all_command_phrases()) + punct + list(self._list_phrases)
         self.vosk.build(ordered, wake)
+        self.cfg.command_words = self.vosk.unknown_words(sorted(self.cfg.all_command_phrases()))
 
     def _refresh_apps(self) -> None:
         threading.Thread(target=self.apps.refresh, name="programmes", daemon=True).start()

@@ -328,7 +328,8 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
 3. Commandes avec listes (« ouvre <dossier> ») pour couvrir plus de commandes Dragon.
 4. Mieux reconnaître votre voix :
    - ~~Collecte des corrections, de « mal compris » et de phrases enregistrées~~ Fait.
-   - Vos mots et commandes en tête des mots favoris de Whisper, mesuré sur la lecture guidée.
+   - ~~Les mots de vos commandes inconnus de Vosk ajoutés aux mots favoris de Whisper~~ Fait
+     (mesuré : commandes bien comprises par Whisper 241 → 286 sur 492, dictée inchangée).
    - Vosk : reconnaître les commandes aux mots inconnus par leurs formes entendues.
    - Entraînement LoRA de Whisper large-v3 quand il y aura 1 à 2 h de votre voix,
      adopté seulement s'il ne dégrade pas la lecture guidée (retour arrière par `modele:`).
