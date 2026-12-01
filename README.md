@@ -274,8 +274,8 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
 ## Feuille de route
 
 1. ~~Éditeur graphique des commandes et du vocabulaire.~~ Fait.
-2. « clique sur Valider », « menu Fichier » : lecture des boutons via Windows UI
-   Automation, numéros affichés en cas d'ambiguïté.
+2. ~~« clique sur Valider » : lecture des boutons via Windows UI Automation, numéros
+   affichés en cas d'ambiguïté.~~ Fait.
 3. Commandes avec listes (« ouvre <dossier> ») pour couvrir plus de commandes Dragon.
 4. Collecte des corrections → fine-tuning LoRA de Whisper sur votre voix.
 
