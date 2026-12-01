@@ -219,3 +219,13 @@ def test_vosk_connait_lettres_simples_et_chiffres():
     assert v["taper b"] == [{"texte": "b"}] and v["tape l"] == [{"texte": "l"}]
     assert v["taper un"] == [{"texte": "1"}] and v["tape zéro"] == [{"texte": "0"}]
     assert all(v[k] for k in v)
+
+
+def test_maj_plutot_que_majuscule():
+    """L'utilisateur dit « maj » : « taper maj bé » (B), « taper maj i grec » (Y), « contrôle maj sierra »."""
+    from vocea.lists import parse_key, vosk_phrases
+    assert parse_key("taper maj bé") == [{"texte": "B"}]
+    assert parse_key("taper maj i grec") == [{"texte": "Y"}]
+    assert parse_key("taper contrôle maj sierra") == [{"touches": "ctrl+shift+s"}]
+    v = vosk_phrases()
+    assert v["taper maj b"] == [{"texte": "B"}] and v["taper maj bravo"] == [{"texte": "B"}]
