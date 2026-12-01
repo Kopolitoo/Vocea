@@ -68,10 +68,10 @@ Vocea écoute.
 
 ## Commandes à listes et fenêtres (intégrées)
 
-- **Taper une touche** : « tapez entrée », « touche tabulation », « appuie sur échap »,
+- **Taper une touche** : « tapez entrée » (ou « taper un trait »), « touche tabulation », « appuie sur échap »,
   « tape bas trois fois », « tape F5 » ; combinaisons : « contrôle s »,
   « tape contrôle majuscule t », « alt F4 ».
-- **Taper un symbole, une lettre, un chiffre** : « taper un trait » (-), « tape arobase »,
+- **Taper un symbole, une lettre, un chiffre** : « tape moins » (-), « tape underscore » (_), « tape arobase »,
   « tape parenthèse ouvrante », « tape B », « tape majuscule b », « tape e accent aigu »,
   « tape sept ».
 - **Cliquer par son nom** : « cliquer valider », « clique sur le bouton Annuler », « clic droit
@@ -274,8 +274,8 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
 ## Feuille de route
 
 1. ~~Éditeur graphique des commandes et du vocabulaire.~~ Fait.
-2. « clique sur Valider », « menu Fichier » : lecture des boutons via Windows UI
-   Automation, numéros affichés en cas d'ambiguïté.
+2. ~~« clique sur Valider » : lecture des boutons via Windows UI Automation, numéros
+   affichés en cas d'ambiguïté.~~ Fait.
 3. Commandes avec listes (« ouvre <dossier> ») pour couvrir plus de commandes Dragon.
 4. Collecte des corrections → fine-tuning LoRA de Whisper sur votre voix.
 

@@ -39,6 +39,8 @@ _UPPER_WORDS = {"majuscule", "maj", *MODIFIER_VARIANTS}
 CONNECTORS = {"et", "plus"}
 
 KEYS = {
+    # « taper un trait » = Entrée (choix de l'utilisateur) ; le signe « - » : « tape moins » / « tape tiret »
+    "trait": "enter",
     "entree": "enter", "entrer": "enter", "entre": "enter", "rentree": "enter", "rentrer": "enter", "enter": "enter",
     "tabulation": "tab", "tab": "tab", "echap": "esc", "echappement": "esc", "escape": "esc",
     "espace": "space", "barre espace": "space", "barre d espace": "space",
@@ -64,7 +66,7 @@ for _k in range(1, 13):
     KEYS[f"f {_k}"] = f"f{_k}"
 
 SYMBOLS = {
-    "trait": "-", "tiret": "-", "moins": "-", "trait d union": "-", "point": ".", "virgule": ",",
+    "tiret": "-", "moins": "-", "trait d union": "-", "point": ".", "virgule": ",",
     "point virgule": ";", "deux points": ":", "point d exclamation": "!", "point d interrogation": "?",
     "arobase": "@", "arobas": "@", "diese": "#", "hashtag": "#", "dollar": "$", "pourcent": "%",
     "pour cent": "%", "pourcentage": "%", "etoile": "*", "asterisque": "*", "plus": "+", "egal": "=",
