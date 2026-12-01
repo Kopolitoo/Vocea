@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 from .config import COMMANDS_FILE, CONFIG_DIR, LOGS_DIR, SETTINGS_FILE, VOCAB_FILE, set_setting
 from .engine import ACTIVE, ASLEEP, ERROR, LOADING, Engine
-from . import overlay, ui
+from . import collecte, collecte_ui, overlay, ui
 from .editor import open_editor
 from .learn_ui import open_learn_dialog
 from .reading_ui import latest_session, open_reading, run_analysis
@@ -82,6 +82,18 @@ def _open(path) -> None:
         log.exception("Ouverture impossible : %s", path)
 
 
+def _stats_label() -> str:
+    try:
+        return collecte.stats_text()
+    except Exception:
+        return "Enregistrements : inconnu"
+
+
+def _open_collecte() -> None:
+    collecte.COLLECTE_DIR.mkdir(parents=True, exist_ok=True)
+    _open(collecte.COLLECTE_DIR)
+
+
 class Tray:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
@@ -91,6 +103,8 @@ class Tray:
         engine.ui_hooks["editeur_commandes"] = lambda: open_editor(engine, "commandes")
         engine.ui_hooks["editeur_vocabulaire"] = lambda: open_editor(engine, "vocabulaire")
         engine.ui_hooks["aide_memoire"] = lambda: open_editor(engine, "aide")
+        engine.ui_hooks["mal_compris"] = lambda: collecte_ui.open_correction(engine)
+        engine.ui_hooks["enregistrer_phrases"] = lambda: collecte_ui.open_recorder(engine)
         overlay.attach(engine)
 
     def _menu(self) -> pystray.Menu:
@@ -109,6 +123,14 @@ class Tray:
               enabled=lambda i: e.state in (ACTIVE, ASLEEP)),
             M("Lecture guidée (test de reconnaissance)…", lambda: open_reading(e),
               enabled=lambda i: e.state in (ACTIVE, ASLEEP)),
+            M("Votre voix (pour mieux la reconnaître)", pystray.Menu(
+                M("Corriger la dernière phrase (« mal compris »)…", lambda: collecte_ui.open_correction(e),
+                  enabled=lambda i: e.last_dictation is not None),
+                M("Enregistrer des phrases…", lambda: collecte_ui.open_recorder(e),
+                  enabled=lambda i: e.state in (ACTIVE, ASLEEP)),
+                M(lambda i: _stats_label(), None, enabled=False),
+                M("Ouvrir le dossier des enregistrements", lambda: _open_collecte()),
+            )),
             M("Analyser la dernière lecture", self._analyse_last),
             M("Réglages rapides", self._quick_settings()),
             M("Commandes et vocabulaire…", lambda: open_editor(e, "commandes")),

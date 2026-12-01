@@ -55,7 +55,9 @@ Vocea écoute.
 ## À la voix
 
 - **« au repos »** : Vocea n'écoute plus que **« au travail »**.
-- **« efface ça »** : efface la dernière dictée.
+- **« efface ça »** : efface la dernière dictée. Si vous la redictez aussitôt, la
+  correction est gardée pour apprendre votre voix (voir « Collecte de votre voix »).
+- **« mal compris »** : corrige la dernière phrase dictée dans une petite fenêtre.
 - **« enregistre une macro »** … **« fin de macro »** : enregistre souris + clavier
   (fichier dans `macros/`) ; **« rejoue la macro »** rejoue la dernière.
 - Ponctuation dictée : virgule, point (en fin de phrase), point à la ligne,
@@ -218,6 +220,33 @@ les enregistrements dans `data/prononciations/` (serviront à entraîner Whisper
 sur votre voix). Décochez une forme qui est aussi une expression courante :
 elle serait remplacée partout.
 
+## Collecte de votre voix (pour mieux la reconnaître)
+
+Pour entraîner plus tard Whisper sur votre voix (feuille de route, étape 4),
+Vocea garde des exemples : un son et le bon texte. Tout reste dans
+`data/collecte/` (jamais envoyé, jamais dans git), un dossier par source et par
+jour, avec un `index.jsonl` (`ecrit` = bon texte, `entendu` = ce que Whisper avait compris).
+
+- **Corrections** : vous dictez, **« efface ça »**, puis vous redictez la même
+  phrase dans les 30 secondes. Le son effacé et le texte redicté sont gardés
+  quand vous continuez (dictée ou commande suivante). Rien n'est gardé si la
+  nouvelle phrase est identique ou trop différente (vous avez changé d'avis).
+  Si la correction est elle aussi effacée, c'est la suivante qui compte.
+- **« mal compris »** (ou « corrige la phrase ») : une fenêtre montre la dernière
+  phrase. Tapez ou dictez le bon texte (il remplace le texte sélectionné), puis
+  **« valider »** ou le gros bouton *Valider*. *Réécouter* rejoue le son ;
+  « annuler » ferme sans rien garder.
+- **« enregistrer des phrases »** : écrivez des expressions ou des commandes (une
+  par ligne), ou cliquez sur *Mes mots et commandes difficiles* (commandes aux
+  mots inconnus de Vosk, mots prioritaires du vocabulaire). *Commencer*, puis
+  dites chaque phrase 5 fois avec une pause. À la voix : « passer »,
+  « refaire » (efface la dernière prise), « arrête l'enregistrement ».
+
+Menu de l'icône → **Votre voix** : ces deux fenêtres, le total enregistré
+(collecte, prononciations et lectures guidées) et le dossier des enregistrements.
+Réglages dans `reglages.yaml`, section `collecte` (`corrections: false` pour ne
+plus garder les corrections, `delai_correction_s`, `repetitions`).
+
 ## Lecture guidée (mesurer la reconnaissance sur votre voix)
 
 Menu de l'icône → **Lecture guidée (test de reconnaissance)…**. Une fenêtre
@@ -277,7 +306,12 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
 2. « clique sur Valider », « menu Fichier » : lecture des boutons via Windows UI
    Automation, numéros affichés en cas d'ambiguïté.
 3. Commandes avec listes (« ouvre <dossier> ») pour couvrir plus de commandes Dragon.
-4. Collecte des corrections → fine-tuning LoRA de Whisper sur votre voix.
+4. Mieux reconnaître votre voix :
+   - ~~Collecte des corrections, de « mal compris » et de phrases enregistrées~~ Fait.
+   - Vos mots et commandes en tête des mots favoris de Whisper, mesuré sur la lecture guidée.
+   - Vosk : reconnaître les commandes aux mots inconnus par leurs formes entendues.
+   - Entraînement LoRA de Whisper large-v3 quand il y aura 1 à 2 h de votre voix,
+     adopté seulement s'il ne dégrade pas la lecture guidée (retour arrière par `modele:`).
 
 ## Contribuer
 

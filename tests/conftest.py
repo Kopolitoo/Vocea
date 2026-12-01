@@ -21,6 +21,16 @@ collect_ignore = [
 _exit = {"code": 0}
 
 
+@pytest.fixture(autouse=True)
+def collecte_temporaire(tmp_path, monkeypatch):
+    """Les exemples de voix collectés pendant les tests vont dans un dossier temporaire,
+    jamais dans data/."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from vocea import collecte
+    monkeypatch.setattr(collecte, "COLLECTE_DIR", tmp_path / "collecte")
+    return tmp_path / "collecte"
+
+
 @pytest.fixture(scope="session")
 def tk_root():
     """Une seule racine Tk pour tous les tests : en créer une deuxième après la première

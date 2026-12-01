@@ -55,6 +55,9 @@ commandes_systeme:
   editeur_commandes: ["ouvrir explorateur de commandes", "ouvrir l'explorateur de commandes", "ouvre l'explorateur de commandes"]
   editeur_vocabulaire: ["ouvrir explorateur de vocabulaire", "ouvrir l'explorateur de vocabulaire", "ouvre l'explorateur de vocabulaire"]
   aide_memoire: ["ouvrir l'aide-mémoire", "ouvre l'aide-mémoire", "affiche l'aide-mémoire", "quelles sont les commandes"]
+  # collecte de votre voix (pour mieux la reconnaître) : corriger la dernière phrase, enregistrer des phrases
+  mal_compris: ["mal compris", "c'est mal compris", "corrige la phrase"]
+  enregistrer_phrases: ["enregistrer des phrases", "enregistre des phrases"]
 
 texte:
   injection: presse_papiers   # presse_papiers (fiable : collage, presse-papiers restauré, hors historique Win+V)
@@ -119,3 +122,10 @@ diagnostic:
 
 sons: true                    # bips au passage au travail / au repos
 journal_texte: true           # écrit le texte reconnu dans logs/vocea.log
+
+# Collecte de votre voix (dans data/collecte, jamais envoyée ni mise dans git),
+# pour améliorer plus tard la reconnaissance (feuille de route, étape 4)
+collecte:
+  corrections: true           # « efface ça » puis redicté : garde l'audio effacé et le bon texte
+  delai_correction_s: 30      # la nouvelle dictée doit suivre « efface ça » dans ce délai
+  repetitions: 5              # « Enregistrer des phrases » : nombre de fois où chaque phrase est dite
