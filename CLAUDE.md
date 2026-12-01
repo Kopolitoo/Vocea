@@ -63,6 +63,8 @@ de git (voir `.gitignore`) :
 - `config/commandes.yaml`, `config/commandes_dragon.yaml`, `config/vocabulaire*.yaml` :
   ses commandes et son vocabulaire (numéros, adresses, noms). Les commandes génériques
   publiées vont dans `config/commandes_vocea.yaml`, sans rien de personnel.
+- `config/reglages_perso.yaml` : ses réglages (menus de l'icône, `set_setting`). Ils passent
+  avant `config/reglages.yaml`, la référence publiée, que le code ne modifie jamais.
 - `data/` : enregistrements de sa voix et lectures guidées.
 - `logs/` : contient le texte dicté.
 - `dragon/` : export brut de Dragon, peut contenir des mots de passe.

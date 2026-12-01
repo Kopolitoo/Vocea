@@ -139,8 +139,8 @@ def _apply_theme(root) -> None:
     st.map("Accent.TButton", background=[("pressed", c["accent"]), ("active", c["accent_hover"])],
            foreground=[("disabled", c["muted"])])
     try:
-        from .config import SETTINGS_FILE as _SF, load_yaml as _ly
-        arrow = int((_ly(_SF).get("interface") or {}).get("fleche_menu", 28))
+        from .config import user_settings as _us
+        arrow = int((_us().get("interface") or {}).get("fleche_menu", 28))
     except Exception:
         arrow = 28
     for w in ("TEntry", "TCombobox", "TSpinbox"):
@@ -177,8 +177,8 @@ def _apply_theme(root) -> None:
     st.configure("TLabelframe.Label", background=c["bg"], foreground=c["muted"])
     # ascenseurs larges (utilisables avec une poursuite oculaire) ; largeur réglable dans reglages.yaml
     try:
-        from .config import SETTINGS_FILE, load_yaml
-        width = int((load_yaml(SETTINGS_FILE).get("interface") or {}).get("ascenseur", 36))
+        from .config import user_settings
+        width = int((user_settings().get("interface") or {}).get("ascenseur", 36))
     except Exception:
         width = 36
     thumb = c["muted"] if _dark_mode() else "#9a9a9a"

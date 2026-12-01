@@ -1,5 +1,8 @@
-# Réglages de Vocea. Les modifications sont prises en compte automatiquement
-# (sauf la section « reconnaissance » et le micro : relancer Vocea).
+# Réglages de Vocea : la RÉFÉRENCE, avec toutes les explications. Ne le modifiez pas : il est
+# remplacé à chaque mise à jour. Vos réglages vont dans reglages_perso.yaml (menu de l'icône →
+# « Modifier mes réglages », ou les menus Réglages rapides) : recopiez-y une ligne avec sa section
+# et changez la valeur, elle passe avant celle d'ici. Les modifications sont prises en compte
+# automatiquement (sauf la section « reconnaissance » et le micro : relancer Vocea).
 
 reconnaissance:
   modele: large-v3            # large-v3 : ~2x moins d'erreurs sur votre voix (lecture du 27/11), ~0,55 s/phrase

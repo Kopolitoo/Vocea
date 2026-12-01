@@ -18,6 +18,14 @@ MACROS_DIR = ROOT / "macros"
 LOGS_DIR = ROOT / "logs"
 
 SETTINGS_FILE = CONFIG_DIR / "reglages.yaml"
+# Vos réglages : ce que vous changez (menus ou à la main) va ici et passe avant reglages.yaml.
+# Hors de git : une mise à jour de Vocea ne les touche jamais.
+PERSONAL_SETTINGS_FILE = CONFIG_DIR / "reglages_perso.yaml"
+PERSONAL_HEADER = (
+    "# Vos réglages personnels : ils passent avant ceux de reglages.yaml (qui sert de référence,\n"
+    "# avec toutes les explications, et peut changer à chaque mise à jour de Vocea).\n"
+    "# Les menus de l'icône écrivent ici. Vous pouvez aussi recopier une ligne de reglages.yaml\n"
+    "# (avec sa section) et changer sa valeur. Ce fichier n'est jamais publié.\n")
 COMMANDS_FILE = CONFIG_DIR / "commandes.yaml"
 VOCAB_FILE = CONFIG_DIR / "vocabulaire.yaml"
 
@@ -136,9 +144,16 @@ def strip_accents(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", s) if unicodedata.category(c) != "Mn")
 
 
+def user_settings() -> dict:
+    """reglages.yaml puis vos réglages personnels (sans les valeurs par défaut du code)."""
+    return deep_merge(load_yaml(SETTINGS_FILE), load_yaml(PERSONAL_SETTINGS_FILE))
+
+
 def set_setting(section: str, key: str, value) -> None:
-    """Modifie une valeur de reglages.yaml en conservant les commentaires et la mise en page."""
-    text = SETTINGS_FILE.read_text(encoding="utf-8-sig") if SETTINGS_FILE.exists() else ""
+    """Enregistre une valeur dans vos réglages personnels (reglages_perso.yaml), en conservant
+    les commentaires et la mise en page. reglages.yaml n'est jamais modifié."""
+    path = PERSONAL_SETTINGS_FILE
+    text = path.read_text(encoding="utf-8-sig") if path.exists() else PERSONAL_HEADER
     val = str(value).lower() if isinstance(value, bool) else str(value)
     if isinstance(value, str):
         try:
@@ -164,7 +179,8 @@ def set_setting(section: str, key: str, value) -> None:
                 break
         else:
             lines.insert(start + 1, f"  {key}: {val}")
-    SETTINGS_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 class Config:
@@ -185,7 +201,7 @@ class Config:
 
     # -- fichiers -------------------------------------------------------
     def _files(self) -> list[Path]:
-        files = [SETTINGS_FILE, COMMANDS_FILE, VOCAB_FILE]
+        files = [SETTINGS_FILE, PERSONAL_SETTINGS_FILE, COMMANDS_FILE, VOCAB_FILE]
         files += sorted(CONFIG_DIR.glob("commandes_*.yaml"))
         files += sorted(CONFIG_DIR.glob("vocabulaire_*.yaml"))
         return files
@@ -203,7 +219,7 @@ class Config:
         return False
 
     def reload(self) -> None:
-        settings = deep_merge(DEFAULT_SETTINGS, load_yaml(SETTINGS_FILE))
+        settings = deep_merge(DEFAULT_SETTINGS, user_settings())
 
         # Commandes : fichiers importés d'abord, puis commandes.yaml (prioritaire)
         cmd_files = sorted(CONFIG_DIR.glob("commandes_*.yaml")) + [COMMANDS_FILE]

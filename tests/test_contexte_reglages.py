@@ -110,7 +110,7 @@ def test_set_setting_garde_les_commentaires(tmp_path, monkeypatch):
     f = tmp_path / "reglages.yaml"
     f.write_text("# entête\ntexte:\n  injection: presse_papiers   # commentaire\n"
                  "  pause_fin_phrase_ms: 1200   # pause\nsons: true\n", encoding="utf-8")
-    monkeypatch.setattr(config_mod, "SETTINGS_FILE", f)
+    monkeypatch.setattr(config_mod, "PERSONAL_SETTINGS_FILE", f)
     config_mod.set_setting("texte", "pause_fin_phrase_ms", 2200)
     config_mod.set_setting("texte", "ponctuation_auto", "aucune")
     out = f.read_text(encoding="utf-8")
@@ -119,3 +119,23 @@ def test_set_setting_garde_les_commentaires(tmp_path, monkeypatch):
     import yaml
     d = yaml.safe_load(out)
     assert d["texte"]["pause_fin_phrase_ms"] == 2200 and d["sons"] is True
+
+
+def test_reglages_personnels_hors_du_fichier_publie(tmp_path, monkeypatch):
+    """Les menus écrivent dans reglages_perso.yaml, qui passe avant reglages.yaml (jamais modifié) :
+    une mise à jour de Vocea ne se heurte plus à vos réglages (01/12/2026)."""
+    ref = tmp_path / "reglages.yaml"
+    ref.write_text("detection_parole:\n  silence_fin_ms: 450   # pause\n  seuil: 0.5\n", encoding="utf-8")
+    perso = tmp_path / "reglages_perso.yaml"
+    monkeypatch.setattr(config_mod, "SETTINGS_FILE", ref)
+    monkeypatch.setattr(config_mod, "PERSONAL_SETTINGS_FILE", perso)
+    avant = ref.read_text(encoding="utf-8")
+    config_mod.set_setting("detection_parole", "silence_fin_ms", 300)
+    assert ref.read_text(encoding="utf-8") == avant                 # la référence n'est pas touchée
+    texte = perso.read_text(encoding="utf-8")
+    assert texte.startswith("# Vos réglages personnels") and "  silence_fin_ms: 300" in texte
+    u = config_mod.user_settings()
+    assert u["detection_parole"] == {"silence_fin_ms": 300, "seuil": 0.5}
+    c = Config()
+    assert c.section("detection_parole")["silence_fin_ms"] == 300
+    assert c.section("detection_parole")["seuil"] == 0.5

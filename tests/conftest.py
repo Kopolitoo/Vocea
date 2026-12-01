@@ -28,6 +28,9 @@ def collecte_temporaire(tmp_path, monkeypatch):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from vocea import collecte
     monkeypatch.setattr(collecte, "COLLECTE_DIR", tmp_path / "collecte")
+    # vos réglages personnels : jamais ceux de la machine pendant les tests
+    from vocea import config
+    monkeypatch.setattr(config, "PERSONAL_SETTINGS_FILE", tmp_path / "reglages_perso.yaml")
     return tmp_path / "collecte"
 
 
