@@ -249,3 +249,11 @@ def test_grec_seul_et_accents():
     assert "tape accent circonflexe" not in v                      # entendu à la place de « e accent circonflexe »
     assert v["taper e accent circonflexe"] == [{"texte": "ê"}] and v["tape c cedille"] == [{"texte": "ç"}]
     assert parse_key("taper chapeau") == [{"texte": "^"}]
+
+
+def test_tapentre_dit_d_un_trait():
+    """« tapentré » : Whisper écrit « Tapez en entrée », « Tapé à entrer » (lecture du 01/12/2026)."""
+    from vocea.lists import parse_key
+    for t in ("Tapez en entrée.", "Tapé à entrer.", "Tapez à entrée"):
+        assert parse_key(t) == [{"touches": "enter"}], t
+    assert parse_key("taper a") == [{"texte": "a"}]            # la lettre a reste la lettre a

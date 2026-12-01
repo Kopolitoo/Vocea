@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import lists
 from .commands import match_text, split_commands
 from .config import Config, normalize_phrase
 from .textproc import TextProcessor
@@ -29,9 +30,19 @@ CONFIGS = {
 
 
 # ----------------------------------------------------------------- comparaison
+# Même mot, autre écriture : « trois » = « 3 » (réglage « nombres »), « euros » = « € »…
+_NUMBER_WORDS = {"zéro": "0", "deux": "2", "trois": "3", "quatre": "4", "cinq": "5", "six": "6", "sept": "7",
+                 "huit": "8", "neuf": "9", "dix": "10", "onze": "11", "douze": "12", "treize": "13",
+                 "quatorze": "14", "quinze": "15", "seize": "16", "vingt": "20"}
+_SAME = {**_NUMBER_WORDS, "euros": "€", "euro": "€"}
+
+
 def words(s: str) -> list[str]:
+    """Mots comparés : sans ponctuation ni majuscules, nombres et symboles sous une seule forme."""
     s = s.replace("’", "'").replace("\\n", " ").lower()
-    return re.findall(r"[\w'%€-]+", s)
+    s = re.sub(r"\bpour ?cent\b", "%", s)
+    s = re.sub(r"(\d)\s*([€%])", r"\1 \2", s)          # « 15% » = « 15 % », « 49,90€ » = « 49,90 € »
+    return [_SAME.get(w, w) for w in re.findall(r"[\w'%€-]+", s)]
 
 
 def align(ref: list[str], hyp: list[str]) -> tuple[int, list[tuple[str, str, str]]]:
@@ -65,13 +76,21 @@ def expected_parts(attendu: str) -> tuple[str, list[str]]:
     return text, cmds
 
 
+def command_key(c: str) -> str:
+    """Ce que fait une commande : « tapez un trait » et « tapez entrée » font tous deux Entrée."""
+    steps = lists.parse_key(c)
+    return str(steps) if steps else normalize_phrase(c)
+
+
 def pipeline(raw: str, tp: TextProcessor, cands: set[str]) -> tuple[str, list[str]]:
-    """Même traitement que le moteur (commandes, ponctuation, vocabulaire)."""
+    """Même traitement que le moteur (commandes, « taper … », ponctuation, vocabulaire)."""
     vtext = tp.apply_vocab(raw)
     if len(normalize_phrase(raw).split()) <= 6:
         m = match_text(vtext, cands, 90)
         if m:
             return "", [m]
+    if normalize_phrase(vtext) not in cands and len(normalize_phrase(raw).split()) <= 8             and lists.parse_key(vtext):
+        return "", [normalize_phrase(vtext)]
     rest, cmds = split_commands(vtext, cands)
     if cmds and not rest.strip(" ,;:.!?…"):
         return "", cmds
@@ -88,7 +107,7 @@ def same_text(a: str, b: str) -> bool:
 def score(item: dict, out: str, cmds: list[str]) -> dict:
     exp_text, exp_cmds = expected_parts(item["attendu"])
     dist, ops = align(words(exp_text), words(out))
-    ok_cmds = [normalize_phrase(c) for c in cmds] == exp_cmds
+    ok_cmds = [command_key(c) for c in cmds] == [command_key(c) for c in exp_cmds]
     return {"sortie": out, "commandes": cmds, "erreurs": dist, "mots": max(len(words(exp_text)), 1),
             "ops": ops, "exacte": same_text(out, exp_text) and ok_cmds, "commandes_ok": ok_cmds}
 
@@ -199,8 +218,8 @@ def realign(items: list[dict], res: list[dict]) -> tuple[int, int, list[list]]:
 
 def command_score(items: list[dict], res: list[dict]) -> tuple[int, int]:
     from collections import Counter
-    exp = Counter(c for it in items for c in expected_parts(it["attendu"])[1])
-    got = Counter(normalize_phrase(c) for r in res for c in r["commandes"])
+    exp = Counter(command_key(c) for it in items for c in expected_parts(it["attendu"])[1])
+    got = Counter(command_key(c) for r in res for c in r["commandes"])
     return sum(min(n, got[c]) for c, n in exp.items()), sum(exp.values())
 
 

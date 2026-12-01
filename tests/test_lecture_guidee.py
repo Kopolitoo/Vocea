@@ -200,3 +200,33 @@ def test_bruit_ignore():
     assert tr.add("n", "Merci d'avoir regardé cette vidéo !") == "bruit"
     assert tr.add("n", "Je vous remercie d'avoir regardé cette vidéo !") == "bruit"
     assert tr.texts == ["Il est parti et elle est restée à la maison."]
+
+
+def test_pause_a_une_virgule_la_fin_n_est_pas_perdue():
+    """Lecture du 01/12 : « … une colonne. » puis une pause : la fin partait dans la phrase suivante."""
+    corpus = [{"lire": t, "attendu": t} for t in (
+        "Vous ajoutez une ligne, vous retirez une colonne et vous enregistrez.",
+        "Il a fallu que j'articule lentement pour être compris, mais maintenant ça va mieux.",
+    )]
+    h = Horloge()
+    saved = []
+    tr = ReadingTracker(corpus, lambda i, segs, texts: saved.append((i, list(texts))), clock=h)
+    tr.add("a", "Vous ajoutez une ligne, vous retirez une colonne.")
+    assert "enregistre" not in attendre(tr, h, 3)      # l'essentiel, mais pas la fin : on attend
+    tr.add("b", "Et vous rej'enregistrez.")             # la fin, même mal reconnue
+    assert "enregistre" in attendre(tr, h, 1.5)
+    assert saved[0] == (0, ["Vous ajoutez une ligne, vous retirez une colonne.", "Et vous rej'enregistrez."])
+    tr.add("c", "Il a fallu que j'articule lentement.")
+    tr.add("d", "Pour être compris.")
+    assert "fini" not in attendre(tr, h, 3)
+    tr.add("e", "Mais maintenant ça va mieux.")
+    assert attendre(tr, h, 1.5)[-1] == "fini"
+    assert len(saved[1][1]) == 3
+
+
+def test_essentiel_sans_la_fin_passe_apres_4_s():
+    """Dernier mot jamais reconnu : on ne reste pas bloqué 20 s."""
+    tr, h, saved = lecteur()
+    tr.add("a", "Il est parti et elle est restée")
+    res = attendre(tr, h, 4.5)
+    assert "continuez" in res and "enregistre" in res

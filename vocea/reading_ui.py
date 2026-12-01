@@ -31,6 +31,10 @@ END_SILENCE_S = 1.2        # silence après la phrase entendue en entier avant d
 LONG_SILENCE_S = 20.0
 COMPLETE_COVERAGE = 0.6    # part des mots de la phrase retrouvés dans ce qui a été compris
 COMPLETE_LENGTH = 0.9      # ou autant de mots compris (voix difficile : mots mal reconnus)
+FULL_COVERAGE = 0.9        # presque tout entendu : fini même si le dernier mot est mal reconnu
+# L'essentiel entendu mais pas la fin : pause à une virgule ? On attend un peu plus. Le 01/12,
+# « … une colonne » puis une pause : « et vous enregistrez » était parti dans la phrase suivante.
+MID_SILENCE_S = 4.0
 
 # Commandes vocales pendant la lecture (rien d'autre n'est exécuté). Reconnues dans une phrase
 # courte qui contient le mot clé : Whisper écrit « On va recommencer la phrase », « A recommencer
@@ -119,10 +123,24 @@ class ReadingTracker:
         self.texts: list[str] = []
         self.last = 0.0
 
-    def complete(self) -> bool:
+    def _end_heard(self) -> bool:
+        """Le dernier mot de la phrase est-il parmi les derniers mots compris (même approché) ?"""
+        from difflib import SequenceMatcher
+        exp, got = _words(self.expected), _words(self.heard)
+        if not exp:
+            return True
+        last = exp[-1]
+        return any(SequenceMatcher(None, last, w).ratio() >= 0.75 for w in got[-3:])
+
+    def mostly(self) -> bool:
+        """L'essentiel de la phrase a été entendu."""
         heard, exp = self.heard, self.expected
         return (coverage(heard, exp) >= COMPLETE_COVERAGE
                 or len(_words(heard)) >= COMPLETE_LENGTH * max(len(_words(exp)), 1))
+
+    def complete(self) -> bool:
+        """Phrase finie : presque tout entendu, ou l'essentiel et sa fin."""
+        return coverage(self.heard, self.expected) >= FULL_COVERAGE or (self.mostly() and self._end_heard())
 
     def _starts_next(self, text: str) -> bool:
         """Ce qui vient d'être dit est-il déjà la phrase suivante (le reste de celle-ci sauté) ?"""
@@ -193,10 +211,10 @@ class ReadingTracker:
         if self.done or not self.segs or speaking:
             return ""
         silence = self.clock() - self.last
-        complete = self.complete()
-        if (complete and silence >= END_SILENCE_S) or silence >= LONG_SILENCE_S:
+        wait = END_SILENCE_S if self.complete() else (MID_SILENCE_S if self.mostly() else LONG_SILENCE_S)
+        if silence >= wait:
             return "fini" if self.next() == "fini" else "enregistre"
-        if not complete and silence >= END_SILENCE_S:
+        if silence >= END_SILENCE_S:
             return "continuez"
         return ""
 
