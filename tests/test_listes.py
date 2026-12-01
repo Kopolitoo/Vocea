@@ -15,7 +15,8 @@ from vocea.winapi import parse_combo
 
 def test_taper():
     cases = {
-        "Tapez entrée.": [{"touches": "enter"}], "Taper un trait.": [{"texte": "-"}],
+        "Tapez entrée.": [{"touches": "enter"}], "Taper un trait.": [{"touches": "enter"}], "Tape moins.": [{"texte": "-"}],
+        "Tape underscore": [{"texte": "_"}],
         "Tape B.": [{"texte": "b"}], "Tape majuscule b": [{"texte": "B"}],
         "touche F5": [{"touches": "f5"}], "Tape F cinq": [{"touches": "f5"}],
         "Contrôle S.": [{"touches": "ctrl+s"}], "Tape contrôle majuscule T": [{"touches": "ctrl+shift+t"}],
@@ -95,7 +96,7 @@ def test_moteur(monkeypatch):
         def recognize(self, seg, wake_only=False):
             return "", 0.0
     e.vosk = V()
-    for text in ("Taper un trait.", "Tape contrôle majuscule T", "Ouvre Brave.", "Tape majuscule b"):
+    for text in ("Tape moins.", "Tape contrôle majuscule T", "Ouvre Brave.", "Tape majuscule b"):
         class A:
             def transcribe(self, seg, hotwords="", prompt="", _t=text):
                 return _t, {"duree_audio": 1.5, "temps": 0.3, "no_speech": 0.01, "logprob": -0.2}

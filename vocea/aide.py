@@ -43,10 +43,10 @@ ORDER = ["Écoute", "Correction", "Ponctuation", "Cliquer", "Fenêtres", "Raccou
 
 SPELLING_SHOWN = {"echo": "écho", "francois": "François", "noel": "Noël", "quebec": "Québec", "romeo": "Roméo"}
 KEYS_EXAMPLES = [
-    ("tapez entrée · touche tabulation · appuie sur échap", "Appuie sur une touche"),
+    ("tapez entrée · taper un trait (Entrée) · touche tabulation · appuie sur échap", "Appuie sur une touche"),
     ("tape bas trois fois · tape entrée deux fois", "Répète une touche"),
     ("contrôle s · tape contrôle majuscule t · alt F4", "Combinaison de touches"),
-    ("tape arobase · tape parenthèse ouvrante · taper un trait", "Tape un symbole (@, (, -…)"),
+    ("tape arobase · tape parenthèse ouvrante · tape moins · tape underscore", "Tape un symbole (@, (, -, _…)"),
     ("tape B · tape majuscule b · tape e accent aigu · tape sept", "Tape une lettre ou un chiffre"),
 ]
 OPEN_EXAMPLES = [

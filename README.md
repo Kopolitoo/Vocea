@@ -68,10 +68,10 @@ Vocea écoute.
 
 ## Commandes à listes et fenêtres (intégrées)
 
-- **Taper une touche** : « tapez entrée », « touche tabulation », « appuie sur échap »,
+- **Taper une touche** : « tapez entrée » (ou « taper un trait »), « touche tabulation », « appuie sur échap »,
   « tape bas trois fois », « tape F5 » ; combinaisons : « contrôle s »,
   « tape contrôle majuscule t », « alt F4 ».
-- **Taper un symbole, une lettre, un chiffre** : « taper un trait » (-), « tape arobase »,
+- **Taper un symbole, une lettre, un chiffre** : « tape moins » (-), « tape underscore » (_), « tape arobase »,
   « tape parenthèse ouvrante », « tape B », « tape majuscule b », « tape e accent aigu »,
   « tape sept ».
 - **Cliquer par son nom** : « cliquer valider », « clique sur le bouton Annuler », « clic droit
