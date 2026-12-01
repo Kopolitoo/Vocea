@@ -33,7 +33,7 @@ vidéo pour le modèle `large-v3`) et un micro.
 3. Lancer `lancer_console.bat` une première fois : le modèle Whisper est
    téléchargé automatiquement (quelques minutes), puis Vocea écoute.
 4. Choisir le micro avec `lister_micros.bat`, puis l'indiquer dans
-   `config/reglages.yaml` (section `micro`).
+   `config/reglages_perso.yaml` (section `micro`, voir « Configuration »).
 
 ## Lancer
 
@@ -178,9 +178,15 @@ sans tenir compte des accents ni des majuscules.
   Des commandes propres à une application sont possibles.
 - `vocabulaire.yaml` (et `vocabulaire_appris.yaml`, `vocabulaire_dragon.yaml`) — mots
   prioritaires, orthographe/casse imposée, remplacements. **Jamais publiés.**
-- `reglages.yaml` — micro, modèle, réactivité, typographie, réglages par
-  application (ex. : « à la ligne » = Maj+Entrée dans Claude, WhatsApp,
-  Discord… pour ne pas envoyer le message ; mode code dans VS Code).
+- `reglages.yaml` — la **référence** : tous les réglages expliqués (micro, modèle,
+  réactivité, typographie, réglages par application : « à la ligne » = Maj+Entrée
+  dans Claude, WhatsApp, Discord… ; mode code dans VS Code). Remplacé à chaque mise à
+  jour : ne le modifiez pas.
+- `reglages_perso.yaml` — **vos** réglages : ce que vous changez par les menus de
+  l'icône (Réglages rapides, position de la vignette…) ou à la main (menu → *Modifier
+  mes réglages*). Recopiez une ligne de `reglages.yaml` avec sa section et changez la
+  valeur : elle passe avant la référence. **Jamais publié**, jamais touché par une mise
+  à jour.
 
 ## Import Dragon
 
@@ -264,7 +270,7 @@ jour, avec un `index.jsonl` (`ecrit` = bon texte, `entendu` = ce que Whisper ava
 
 Menu de l'icône → **Votre voix** : ces deux fenêtres, le total enregistré
 (collecte, prononciations et lectures guidées) et le dossier des enregistrements.
-Réglages dans `reglages.yaml`, section `collecte` (`corrections: false` pour ne
+Réglages dans `reglages_perso.yaml`, section `collecte` (`corrections: false` pour ne
 plus garder les corrections, `delai_correction_s`, `repetitions`).
 
 ## Lecture guidée (mesurer la reconnaissance sur votre voix)
@@ -274,7 +280,7 @@ affiche une à une des phrases pièges (`config/lecture.txt`, modifiable) :
 lisez-les naturellement. Avant chaque phrase, un décompte (« Attendez… 3, 2, 1 », puis
 « À vous ! » en vert) laisse le temps de respirer et dit quand parler : ce qui est dit
 pendant le décompte est ignoré. Sa durée se règle avec − et + dans la fenêtre (3 s par
-défaut, `lecture: decompte_s` dans `reglages.yaml`). Vocea passe à la suivante tout seul après un silence,
+défaut, `lecture: decompte_s` dans `reglages_perso.yaml`). Vocea passe à la suivante tout seul après un silence,
 quand la phrase a été entendue. Une pause au milieu d'une phrase ne fait pas passer
 à la suivante : Vocea attend la suite (jusqu'à 20 s). Si vous commencez la phrase
 suivante sans finir, il s'en aperçoit et range chaque morceau à sa place. Un bruit

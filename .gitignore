@@ -28,6 +28,8 @@ config/commandes_dragon.yaml
 config/vocabulaire.yaml
 config/vocabulaire_appris.yaml
 config/vocabulaire_dragon.yaml
+# vos réglages (menus de l'icône) : reglages.yaml est la référence publiée
+config/reglages_perso.yaml
 
 # Assistant UIAccess compilé (signé localement, installé dans Program Files)
 outils/acces/build/

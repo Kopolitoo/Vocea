@@ -11,7 +11,8 @@ import threading
 import pystray
 from PIL import Image, ImageDraw
 
-from .config import COMMANDS_FILE, CONFIG_DIR, LOGS_DIR, SETTINGS_FILE, VOCAB_FILE, set_setting
+from .config import (COMMANDS_FILE, CONFIG_DIR, LOGS_DIR, PERSONAL_HEADER, PERSONAL_SETTINGS_FILE,
+                     SETTINGS_FILE, VOCAB_FILE, set_setting)
 from .engine import ACTIVE, ASLEEP, ERROR, LOADING, Engine
 from . import collecte, collecte_ui, overlay, ui
 from .editor import open_editor
@@ -82,6 +83,12 @@ def _open(path) -> None:
         log.exception("Ouverture impossible : %s", path)
 
 
+def _open_personal() -> None:
+    if not PERSONAL_SETTINGS_FILE.exists():
+        PERSONAL_SETTINGS_FILE.write_text(PERSONAL_HEADER, encoding="utf-8")
+    _open(PERSONAL_SETTINGS_FILE)
+
+
 def _stats_label() -> str:
     try:
         return collecte.stats_text()
@@ -135,7 +142,8 @@ class Tray:
             M("Réglages rapides", self._quick_settings()),
             M("Commandes et vocabulaire…", lambda: open_editor(e, "commandes")),
             M("Aide-mémoire des commandes…", lambda: open_editor(e, "aide")),
-            M("Modifier les réglages (fichier)", lambda: _open(SETTINGS_FILE)),
+            M("Modifier mes réglages (fichier)", lambda: _open_personal()),
+            M("Voir tous les réglages expliqués (référence)", lambda: _open(SETTINGS_FILE)),
             M("Importer depuis Dragon…", pystray.Menu(
                 M("Vocabulaire (.txt)…", lambda: self._import("vocab")),
                 M("Commandes (.xml)…", lambda: self._import("commandes")),
