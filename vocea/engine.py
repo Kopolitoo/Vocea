@@ -510,6 +510,14 @@ class Engine:
         if normalize_phrase(vtext) in self.text.punct_phrases and normalize_phrase(vtext) not in cands:
             self._insert_punct(normalize_phrase(vtext), hwnd, exe)
             return
+        # Windows Hello / contrôle de compte au premier plan : « Que dit que oui ? » = « cliquez oui »
+        if not lists.parse_click(vtext) and self._security_window(hwnd, exe):
+            ans = lists.parse_security_answer(vtext)
+            if ans:
+                log.info("Fenêtre de sécurité : « %s » compris comme « cliquer %s »", text, ans)
+                self._diag(seg, info, type="cliquer", texte=text, app=exe)
+                self.click_by_name(ans)
+                return
         # vos commandes (phrase exacte) d'abord, puis les commandes à listes, puis l'approché
         if normalize_phrase(vtext) not in cands and n_words <= 8:
             steps = lists.parse_key(vtext)
@@ -765,6 +773,15 @@ class Engine:
         self.reset_context()          # le curseur de saisie a pu changer de place
         self._notify()
         return ok
+
+    @staticmethod
+    def _security_window(hwnd: int, exe: str) -> bool:
+        from . import ecran
+        try:
+            return exe in ("credentialuibroker.exe", "consent.exe") or (
+                not exe and bool(hwnd) and ecran._class_name(hwnd) == ecran.SECURITY_DIALOG_CLASS)
+        except Exception:
+            return False
 
     CHOICE_DELAY_S = 30
 

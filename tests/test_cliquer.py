@@ -252,3 +252,12 @@ def test_fenetre_administrateur_via_l_assistant(monkeypatch):
     assert ok and calls == ["suivant"]
     monkeypatch.setattr(acces, "click", lambda name, timeout_ms=8000: (False, "bouton introuvable"))
     assert not ecran.find_and_click(42, "suivant")[0]
+
+
+@pytest.mark.parametrize("dit, attendu", [
+    ("Que dit que oui ?", "oui"), ("Cliquez oui.", "oui"), ("clic non", "non"), ("cliqué OK", "ok"),
+    ("oui", None), ("Je pense que oui", None), ("dis-moi oui", None), ("que dit que peut-être", None)])
+def test_reponse_fenetre_de_securite(dit, attendu):
+    """Contrôle de compte avec une voix fatiguée : « Que dit que oui ? » (Whisper) = « cliquez oui »."""
+    from vocea.lists import parse_security_answer
+    assert parse_security_answer(dit) == attendu

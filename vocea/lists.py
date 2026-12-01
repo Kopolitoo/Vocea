@@ -511,6 +511,22 @@ def parse_choice(text: str) -> int | None:
     return CHOICE_WORDS.get(t)
 
 
+SECURITY_ANSWERS = {"oui", "non", "ok", "okay", "annuler", "continuer", "fermer"}
+
+
+def parse_security_answer(text: str) -> str | None:
+    """Dans Windows Hello ou le contrôle de compte seulement (peu de boutons) : tolère une voix
+    fatiguée. « Que dit que oui ? » (Whisper pour « cliquez oui ») -> « oui ». Il faut une phrase
+    courte qui finit par le nom du bouton et commence comme « clique » (« que », « qui », « clic »…)."""
+    tokens = canon(text).split()
+    if not 2 <= len(tokens) <= 5 or tokens[-1] not in SECURITY_ANSWERS:
+        return None
+    first = tokens[0]
+    if first in CLICK_TRIGGERS or fuzz.ratio(first, "clique") >= 60 or first in ("que", "qui", "ke", "kli"):
+        return "ok" if tokens[-1] == "okay" else tokens[-1]
+    return None
+
+
 def parse_open(text: str) -> str | None:
     """« ouvre le programme Brave » -> « brave » ; None si ce n'est pas une commande « ouvrir »."""
     tokens = canon(text).split()
