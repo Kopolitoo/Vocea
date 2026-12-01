@@ -132,3 +132,7 @@ collecte:
   corrections: true           # « efface ça » puis redicté : garde l'audio effacé et le bon texte
   delai_correction_s: 30      # la nouvelle dictée doit suivre « efface ça » dans ce délai
   repetitions: 5              # « Enregistrer des phrases » : nombre de fois où chaque phrase est dite
+
+# Lecture guidée (menu de l'icône)
+lecture:
+  decompte_s: 3               # pause avant chaque phrase, avec décompte « 3… 2… 1… À vous ! » (0 = aucune)

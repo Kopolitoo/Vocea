@@ -93,6 +93,7 @@ DEFAULT_SETTINGS: dict = {
     "applications": {},
     "vignette": {"afficher": True, "duree_s": 4, "x": None, "y": None, "opacite": 0.93},
     "collecte": {"corrections": True, "delai_correction_s": 30, "repetitions": 5},
+    "lecture": {"decompte_s": 3},
     "demarrage": {"etat": "actif"},
     "sons": True,
 }
