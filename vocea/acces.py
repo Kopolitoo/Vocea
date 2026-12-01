@@ -1,5 +1,6 @@
 """Appel de l'assistant UIAccess « VoceaAcces.exe » (Program Files\\Vocea) : il sait cliquer dans
-les fenêtres de sécurité de Windows (Windows Hello), ce que Vocea lui-même ne peut pas faire.
+les fenêtres de sécurité de Windows (Windows Hello, contrôle de compte) et celles des programmes
+lancés en administrateur (installateurs), ce que Vocea lui-même ne peut pas faire.
 
 Windows n'accorde ce statut qu'au lancement par le Shell (ShellExecute), d'où ctypes ici."""
 from __future__ import annotations
@@ -13,7 +14,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 HELPER = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Vocea" / "VoceaAcces.exe"
-RESULTS = {0: "cliqué", 2: "bouton introuvable", 3: "pas une fenêtre de sécurité Windows",
+RESULTS = {0: "cliqué", 2: "bouton introuvable", 3: "fenêtre non autorisée pour l'assistant",
            4: "demande refusée par l'assistant", 5: "erreur de l'assistant", 6: "usage incorrect"}
 
 
@@ -30,7 +31,7 @@ def available() -> bool:
 
 
 def click(name: str, timeout_ms: int = 8000) -> tuple[bool, str]:
-    """Demande à l'assistant de cliquer le bouton `name` de la fenêtre Windows Hello active."""
+    """Demande à l'assistant de cliquer le bouton `name` de la fenêtre active (sécurité ou administrateur)."""
     if not available():
         return False, "assistant d'accessibilité non installé"
     arg = '"' + name.replace('"', "") + '"'

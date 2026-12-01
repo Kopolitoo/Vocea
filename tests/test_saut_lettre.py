@@ -11,13 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from vocea.editor import jump_to_letter
 
 
-@pytest.fixture(scope="module")
-def root():
-    # une seule racine Tk pour tout le fichier : en créer plusieurs de suite échoue parfois sous Windows
-    r = tk.Tk()
-    r.withdraw()
-    yield r
-    r.destroy()
+@pytest.fixture
+def root(tk_root):
+    return tk_root                     # racine Tk partagée (tests/conftest.py)
 
 
 @pytest.fixture

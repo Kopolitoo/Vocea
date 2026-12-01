@@ -201,6 +201,7 @@ class Engine:
 
     def _run_list(self, steps: list[dict], label: str) -> None:
         """Exécute une commande à liste (« taper … ») : texte inséré ou touches."""
+        self._clear_choice()                  # une autre commande : les pastilles disparaissent
         log.info("Commande à liste : %s -> %s", label, steps)
         self._show("commande", label)
         self.last_heard = label
@@ -227,11 +228,32 @@ class Engine:
         log.info("Ouvrir « %s » -> %s", spoken, entry["nom"])
         self.last_heard = f"ouvrir {entry['nom']}"
         self._show("commande", self.last_heard)
+        # déjà ouvert : on repasse sa fenêtre au premier plan au lieu de le relancer
         try:
+            hwnd = self.apps.open_window(entry)
+        except Exception:
+            log.exception("Fenêtre déjà ouverte de %s", entry["nom"])
+            hwnd = None
+        if hwnd and winapi.activate(hwnd):
+            log.info("« %s » déjà ouvert : fenêtre « %s » au premier plan", entry["nom"], winapi.window_title(hwnd))
+            self._show("commande", f"{entry['nom']} : déjà ouvert, au premier plan")
+            self.reset_context()
+            self._notify()
+            return True
+        try:
+            before, fg_before = set(winapi.main_windows()), winapi.foreground_window()
             self.apps.launch(entry)
         except Exception:
             log.exception("Lancement de %s", entry["nom"])
             self._beep(300, 250)
+        else:
+            def au_premier_plan():
+                try:
+                    if lists.front_new_window(before, fg_before) is None:
+                        log.info("« %s » : pas de nouvelle fenêtre à mettre au premier plan", entry["nom"])
+                except Exception:
+                    log.exception("Premier plan de %s", entry["nom"])
+            threading.Thread(target=au_premier_plan, name="premier-plan", daemon=True).start()
         self.reset_context()
         self._notify()
         return True
@@ -425,6 +447,8 @@ class Engine:
                 log.info("Vosk a proposé « %s » (confiance %.2f) : trop peu de voix (%.0f ms), non retenu",
                          phrase, conf, info.get("voix_ms", 0))
                 conf = 0.0
+            if phrase and conf >= conf_min and self._take_choice(phrase, final=False):
+                return
             if phrase and conf >= conf_min and phrase not in sysmap and phrase not in cmds \
                     and phrase in self.text.punct_phrases:
                 log.info("Ponctuation (Vosk %.2f) : %s", conf, phrase)
@@ -470,6 +494,8 @@ class Engine:
                      f" [ignoré : {why}]" if hallu and text else "", text)
         self._diag(seg, info, type="whisper", texte=text, ignore=why if hallu else None, vosk=phrase,
                    vosk_confiance=conf, no_speech=meta.get("no_speech"), logprob=meta.get("logprob"), app=exe)
+        if text and self._take_choice(text, final=not hallu):   # « numéro 2 » après les pastilles
+            return
         if hallu:
             if text:
                 self._show("ignore", f"{text}   (ignoré : {why})")
@@ -484,6 +510,14 @@ class Engine:
         if normalize_phrase(vtext) in self.text.punct_phrases and normalize_phrase(vtext) not in cands:
             self._insert_punct(normalize_phrase(vtext), hwnd, exe)
             return
+        # Windows Hello / contrôle de compte au premier plan : « Que dit que oui ? » = « cliquez oui »
+        if not lists.parse_click(vtext) and self._security_window(hwnd, exe):
+            ans = lists.parse_security_answer(vtext)
+            if ans:
+                log.info("Fenêtre de sécurité : « %s » compris comme « cliquer %s »", text, ans)
+                self._diag(seg, info, type="cliquer", texte=text, app=exe)
+                self.click_by_name(ans)
+                return
         # vos commandes (phrase exacte) d'abord, puis les commandes à listes, puis l'approché
         if normalize_phrase(vtext) not in cands and n_words <= 8:
             steps = lists.parse_key(vtext)
@@ -608,6 +642,7 @@ class Engine:
         return (recent or in_context) and weak
 
     def _execute(self, phrase: str, sysmap: dict, cmds: dict) -> None:
+        self._clear_choice()                  # une autre commande : les pastilles disparaissent
         self.last_heard = phrase
         self._show("commande", phrase)
         if phrase in sysmap:
@@ -724,11 +759,26 @@ class Engine:
         from . import ecran
         hwnd = winapi.foreground_window()
         self.last_heard = f"cliquer {target}"
+        exe = winapi.window_exe(hwnd)
+        consent = (self._security_window(hwnd, exe) and exe != "credentialuibroker.exe"
+                   and target in ("oui", "ok", "continuer"))      # « oui » au contrôle de compte
+        before = set(winapi.main_windows()) if consent else set()
         try:
-            ok, msg = ecran.find_and_click(hwnd, target, button, double)
+            ok, msg = ecran.find_and_click(hwnd, target, button, double, choose=self._offer_choice)
         except Exception:
             log.exception("Cliquer « %s »", target)
             ok, msg = False, f"« {target} » : lecture de la fenêtre impossible"
+        if ok and consent:
+            # « oui » au contrôle de compte : le programme autorisé (installateur…) s'ouvre souvent
+            # derrière ; on attend sa fenêtre et on la met au premier plan.
+            def au_premier_plan():
+                try:
+                    h = lists.front_new_window(before, 0, timeout=20.0, force=True)
+                    log.info("Après le contrôle de compte : %s", f"« {winapi.window_title(h)} » au premier plan"
+                             if h else "aucune nouvelle fenêtre")
+                except Exception:
+                    log.exception("Premier plan après le contrôle de compte")
+            threading.Thread(target=au_premier_plan, name="premier-plan", daemon=True).start()
         if ok:
             self._show("commande", ("double clic : " if double else "clic droit : " if button == "right"
                                     else "clic : ") + msg)
@@ -739,9 +789,77 @@ class Engine:
         self._notify()
         return ok
 
-    def type_secret(self, name: str) -> None:
+    @staticmethod
+    def _security_window(hwnd: int, exe: str) -> bool:
+        from . import ecran
+        try:
+            return exe in ("credentialuibroker.exe", "consent.exe") or (
+                not exe and bool(hwnd) and ecran._class_name(hwnd) == ecran.SECURITY_DIALOG_CLASS)
+        except Exception:
+            return False
+
+    CHOICE_DELAY_S = 30
+
+    def _offer_choice(self, elements, button: str, double: bool) -> None:
+        """Plusieurs éléments de même nom : pastilles numérotées, puis « numéro 2 »."""
+        from . import numeros
+        self._choice = {"elements": list(elements), "button": button, "double": double,
+                        "jusqua": time.time() + self.CHOICE_DELAY_S}
+        try:
+            numeros.show(elements)
+        except Exception:
+            log.exception("Pastilles numérotées")
+
+    def _clear_choice(self) -> None:
+        if getattr(self, "_choice", None):
+            self._choice = None
+            try:
+                from . import numeros
+                numeros.hide()
+            except Exception:
+                log.exception("Pastilles numérotées")
+
+    def _take_choice(self, text: str, final: bool) -> bool:
+        """Si des pastilles attendent un numéro : « numéro 2 » clique le 2e élément, « annuler »
+        les retire. `final` : rien d'autre ne sera essayé (on retire alors les pastilles)."""
+        c = getattr(self, "_choice", None)
+        if not c:
+            return False
+        if time.time() > c["jusqua"]:
+            self._clear_choice()
+            return False
+        n = lists.parse_choice(text)
+        if n is None:
+            if final:
+                self._clear_choice()          # vous êtes passé à autre chose
+            return False
+        if n == 0:
+            self._clear_choice()
+            self._show("ignore", "Choix annulé")
+            return True
+        if n > len(c["elements"]):
+            self._sound("erreur")
+            self._show("ignore", f"Pas de numéro {n} : de 1 à {len(c['elements'])}")
+            return True
+        el = c["elements"][n - 1]
+        self._clear_choice()
+        from . import ecran
+        log.info("Cliquer : numéro %d -> %s « %s »", n, el.kind, el.name)
+        try:
+            ecran.press(el, c["button"], c["double"])
+            self._show("commande", f"clic : {el.kind} « {el.name} » (numéro {n})")
+        except Exception:
+            log.exception("Cliquer numéro %d", n)
+            self._sound("erreur")
+        self.reset_context()
+        self._notify()
+        return True
+
+    def type_secret(self, name: str, after=None) -> None:
         """Tape un secret du coffre de Windows, après Windows Hello. Le secret n'est jamais
-        écrit dans le journal, la vignette, le presse-papiers ni l'historique de contexte."""
+        écrit dans le journal, la vignette, le presse-papiers ni l'historique de contexte.
+        Windows Hello attend dans un fil à part : Vocea reste à l'écoute pendant ce temps
+        (« cliquer OK », « cliquer annuler »). `after` : étapes à exécuter une fois le secret tapé."""
         from . import coffre
         hwnd = winapi.foreground_window()          # la fenêtre où vous étiez en disant la commande
         if self.recorder.active:
@@ -755,23 +873,36 @@ class Engine:
             self._show("ignore", f"Secret « {name} » introuvable : enregistrez-le dans l'éditeur des commandes")
             return
         self._show("etat", f"Windows Hello : regardez la caméra pour taper « {name} »")
-        ok, why = coffre.verify(f"Vocea : taper le secret « {name} »")
-        if not ok:
-            log.info("Secret « %s » non tapé : Windows Hello %s", name, why)
-            self._sound("erreur")
-            self._show("ignore", f"Secret non tapé ({why})")
-            return
-        value = coffre.read(name) or ""
-        try:
-            if hwnd:
-                winapi.activate(hwnd)
-                time.sleep(0.15)
-            winapi.type_unicode(value)               # frappe directe : jamais par le presse-papiers
-        finally:
-            value = ""
-        self.reset_context()                         # rien du secret ne reste dans le contexte
-        log.info("Secret « %s » tapé", name)
-        self._show("commande", f"Secret « {name} » tapé")
+
+        def suite():
+            try:
+                ok, why = coffre.verify(f"Vocea : taper le secret « {name} »")
+                if not ok:
+                    log.info("Secret « %s » non tapé : Windows Hello %s", name, why)
+                    self._sound("erreur")
+                    self._show("ignore", f"Secret non tapé ({why})")
+                    return
+                value = coffre.read(name) or ""
+                try:
+                    if hwnd:
+                        winapi.activate(hwnd)
+                        time.sleep(0.15)
+                    winapi.type_unicode(value)       # frappe directe : jamais par le presse-papiers
+                finally:
+                    value = ""
+                self.reset_context()                 # rien du secret ne reste dans le contexte
+                log.info("Secret « %s » tapé", name)
+                self._show("commande", f"Secret « {name} » tapé")
+                if after:
+                    self.runner.run(after)
+                    self.reset_context()
+            except Exception:
+                log.exception("Secret « %s »", name)
+                self._sound("erreur")
+            finally:
+                self._notify()
+
+        threading.Thread(target=suite, name="secret", daemon=True).start()
 
     def power_action(self, name: str) -> None:
         """Arrêt / redémarrage de Windows (délai de 10 s, annulable par « annule l'arrêt »)."""

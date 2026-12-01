@@ -318,7 +318,10 @@ class AppIndex:
             k = e["cle"]
             toks = [t for t in k.split() if t not in VENDORS]
             k2 = " ".join(toks)
-            if q in (k, k2):
+            # initiales : « vs code » / « vsc » -> Visual Studio Code
+            sigles = {"".join(t[0] for t in toks[:n]) + (" " + " ".join(toks[n:]) if toks[n:] else "")
+                      for n in range(2, len(toks) + 1)} if len(toks) >= 2 else set()
+            if q in (k, k2) or q in sigles:
                 score = 100.0
             else:
                 score = max(fuzz.ratio(q, k), fuzz.ratio(q, k2), fuzz.ratio(phonetic(q), phonetic(k2)) * 0.98)
@@ -329,16 +332,137 @@ class AppIndex:
                 best, best_score = e, score
         return best if best is not None and best_score >= 85 else None
 
+    def open_window(self, entry: dict) -> int | None:
+        """Fenêtre déjà ouverte de ce programme (la plus en avant), ou None."""
+        from . import winapi
+        me = os.getpid()
+        wins = []
+        for h in winapi.main_windows():
+            try:
+                if winapi.window_pid(h) == me:
+                    continue
+                wins.append({"hwnd": h, "exe": winapi.window_exe(h), "titre": winapi.window_title(h),
+                             "aumid": winapi.window_aumid(h)})
+            except Exception:
+                continue
+        return match_window(entry, wins, self._target_exe(entry))
+
+    _lnk_cache: dict = {}
+
+    @classmethod
+    def _target_exe(cls, entry: dict) -> str:
+        """Nom du .exe que lance l'entrée (« brave.exe »), si on peut le savoir."""
+        cible = entry.get("cible", "")
+        if entry.get("type") == "startapp":
+            return Path(cible).name.lower() if cible.lower().endswith(".exe") else ""
+        if cible.lower().endswith(".exe"):
+            return Path(cible).name.lower()
+        if cible.lower().endswith(".lnk"):
+            if cible not in cls._lnk_cache:
+                cls._lnk_cache[cible] = _lnk_target(cible)
+            t = cls._lnk_cache[cible]
+            return Path(t).name.lower() if t.lower().endswith(".exe") else ""
+        return ""
+
     @staticmethod
     def launch(entry: dict) -> None:
+        from . import winapi
+        try:
+            winapi.allow_foreground_any()
+        except Exception:
+            pass
         if entry["type"] == "startapp":
             subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{entry['cible']}"])
         else:
             os.startfile(entry["cible"])
 
 
+def _lnk_target(path: str) -> str:
+    """Cible d'un raccourci .lnk ("" si illisible)."""
+    try:
+        import comtypes
+        import comtypes.client
+        try:
+            comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        except OSError:
+            pass
+        sh = comtypes.client.CreateObject("WScript.Shell", dynamic=True)
+        return str(sh.CreateShortcut(path).TargetPath or "")
+    except Exception:
+        log.debug("Raccourci illisible : %s", path, exc_info=True)
+        return ""
+
+
+_TITLE_SEP = re.compile(r"\s+[-–—|:]\s+")
+
+
+def match_window(entry: dict, windows: list[dict], target_exe: str = "") -> int | None:
+    """Parmi les fenêtres ouvertes (de la plus en avant à la plus en arrière), celle du programme
+    de `entry`. D'abord par programme (.exe ou identifiant d'application), sinon par titre :
+    « Sans titre – Bloc-notes », « … - Visual Studio Code », dossier « Documents »."""
+    cle = entry.get("cle") or canon(entry.get("nom", ""))
+    toks = [t for t in cle.split() if t not in VENDORS]
+    cle2 = " ".join(toks) or cle
+    cible = entry.get("cible", "")
+    aumid = cible if entry.get("type") == "startapp" else ""
+    genre = entry.get("genre", "")
+    if genre == "dossier":                          # dossier : fenêtre de l'explorateur
+        for w in windows:
+            t = w["titre"]
+            if w["exe"] == "explorer.exe" and (canon(t) == cle or t.lower().startswith(cible.lower())):
+                return w["hwnd"]
+        return None
+    for w in windows:                               # 1) même programme
+        if (target_exe and w["exe"] == target_exe) or (aumid and w.get("aumid", "").lower() == aumid.lower()):
+            return w["hwnd"]
+    for w in windows:                               # 2) nom du programme = nom du .exe (claude.exe)
+        stem = canon(w["exe"].rsplit(".", 1)[0]) if w["exe"] else ""
+        if stem and stem in (cle, cle2, cle.replace(" ", ""), cle2.replace(" ", "")):
+            return w["hwnd"]
+    for w in windows:                               # 3) titre : « document – Programme »
+        parts = [canon(p) for p in _TITLE_SEP.split(w["titre"]) if p.strip()]
+        if not parts:
+            continue
+        # un programme écrit son nom à la fin ; un document (fichier du bureau) au début
+        if genre and genre not in (".lnk", ".exe", ".url"):
+            if parts[0] in (cle, canon(Path(cible).name)):
+                return w["hwnd"]
+        elif parts[-1] in (cle, cle2) or (len(parts) == 1 and parts[0] in (cle, cle2)):
+            return w["hwnd"]
+    return None
+
+
+def front_new_window(before: set[int], fg_before: int, timeout: float = 10.0,
+                     win=None, sleep=time.sleep, clock=time.monotonic, force: bool = False) -> int | None:
+    """Après « ouvrir … » : attend la fenêtre du programme lancé et la met au premier plan.
+    Windows la laisse souvent derrière (Vocea n'est pas la fenêtre active quand il lance).
+    `before` : fenêtres principales avant le lancement ; `fg_before` : fenêtre active à ce moment.
+    Ne vole pas le premier plan si l'utilisateur est passé ailleurs entre-temps (sauf `force` :
+    après « cliquer oui » au contrôle de compte, Windows rend la main à la fenêtre d'avant)."""
+    if win is None:
+        from . import winapi as win
+    end = clock() + timeout
+    while clock() < end:
+        sleep(0.15)
+        new = [h for h in win.main_windows() if h not in before]
+        if not new:
+            continue
+        hwnd = new[0]
+        fg = win.foreground_window()
+        if fg == hwnd:
+            return hwnd                       # il s'est mis devant tout seul
+        if not force and fg not in (fg_before, 0) and fg not in new and win.window_pid(fg) != os.getpid():
+            return None                       # l'utilisateur travaille ailleurs : on ne dérange pas
+        sleep(0.3)                            # laisse la fenêtre finir de s'afficher
+        win.activate(hwnd)
+        return hwnd
+    return None
+
+
 # ======================================================================= cliquer sur un élément
-CLICK_TRIGGERS = {"cliquer", "clique", "cliquez", "cliques", "clic", "click", "cliquer", "clique"}
+# Whisper entend souvent « cliquets » pour « cliquez » (« Cliquets supprimés » dans Gmail)
+CLICK_TRIGGERS = {"cliquer", "clique", "cliquez", "cliques", "clic", "clics", "click",
+                  "cliquet", "cliquets", "cliquette", "cliquettes"}
 CLICK_FILLERS = {"sur", "le", "la", "les", "l", "un", "une", "du", "de", "bouton", "menu", "lien",
                  "onglet", "case", "element", "icone"}
 
@@ -363,6 +487,45 @@ def parse_click(text: str) -> tuple[str, str, bool] | None:
     if not rest or len(rest) > 6:
         return None
     return " ".join(rest), button, double
+
+
+CHOICE_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7,
+                "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14,
+                "quinze": 15, "seize": 16, "premier": 1, "premiere": 1, "second": 2, "seconde": 2,
+                "deuxieme": 2, "troisieme": 3, "quatrieme": 4, "cinquieme": 5}
+CHOICE_FILLERS = {"numero", "num", "n", "no", "cliquer", "clique", "cliquez", "clic", "click", "le", "la",
+                  "sur", "choisir", "choisis", "choix", "bouton"}
+CHOICE_CANCEL = {"annuler", "annule", "annulez", "aucun", "aucune", "rien"}
+
+
+def parse_choice(text: str) -> int | None:
+    """Après les pastilles numérotées : « numéro deux », « 2 », « cliquer trois » -> 2, 3… ;
+    « annuler » -> 0 ; None si ce n'est pas un choix."""
+    tokens = [t for t in canon(text).split() if t not in CHOICE_FILLERS]
+    if len(tokens) != 1:
+        return None
+    t = tokens[0]
+    if t in CHOICE_CANCEL:
+        return 0
+    if t.isdigit() and 0 < int(t) < 100:
+        return int(t)
+    return CHOICE_WORDS.get(t)
+
+
+SECURITY_ANSWERS = {"oui", "non", "ok", "okay", "annuler", "continuer", "fermer"}
+
+
+def parse_security_answer(text: str) -> str | None:
+    """Dans Windows Hello ou le contrôle de compte seulement (peu de boutons) : tolère une voix
+    fatiguée. « Que dit que oui ? » (Whisper pour « cliquez oui ») -> « oui ». Il faut une phrase
+    courte qui finit par le nom du bouton et commence comme « clique » (« que », « qui », « clic »…)."""
+    tokens = canon(text).split()
+    if not 2 <= len(tokens) <= 5 or tokens[-1] not in SECURITY_ANSWERS:
+        return None
+    first = tokens[0]
+    if first in CLICK_TRIGGERS or fuzz.ratio(first, "clique") >= 60 or first in ("que", "qui", "ke", "kli"):
+        return "ok" if tokens[-1] == "okay" else tokens[-1]
+    return None
 
 
 def parse_open(text: str) -> str | None:

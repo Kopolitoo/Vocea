@@ -1,5 +1,6 @@
 ﻿# Installe (ou réinstalle) l'assistant d'accessibilité VoceaAcces, qui permet à Vocea de
-# cliquer dans les fenêtres Windows Hello (« cliquer OK »).
+# cliquer dans Windows Hello, le contrôle de compte et les programmes lancés en administrateur
+# (installateurs : « cliquer suivant »).
 #   1. compile VoceaAcces.exe ;
 #   2. crée un certificat local (clé non exportable) et signe l'assistant ;
 #   3. en administrateur : copie dans Program Files\Vocea, fait confiance au certificat ;

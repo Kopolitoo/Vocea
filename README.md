@@ -79,13 +79,19 @@ Vocea écoute.
   onglets… de la fenêtre active et des menus ouverts (UI Automation de Windows, comme les
   lecteurs d'écran), clique au centre puis remet le pointeur à sa place. Un nom partiel suffit ;
   vos commandes de même nom passent avant. Introuvable : rien n'est tapé, la vignette le dit.
-- **Windows Hello et contrôle de compte** (« cliquer OK », « cliquer oui », « cliquer non ») :
-  Windows cache ces fenêtres et refuse
+  **Plusieurs éléments de même nom** : des pastilles jaunes numérotées s'affichent à côté de
+  chacun ; dites « numéro 2 » (ou « deux », « cliquer deux », « le premier ») pour choisir,
+  « annuler » pour les retirer. Elles disparaissent aussi après 30 s ou à la commande suivante.
+  Dans les fenêtres de Vocea (éditeur, aide-mémoire…), invisibles pour UI Automation, Vocea lit
+  lui-même ses boutons, cases et onglets : « cliquer enregistrer », « cliquer aide-mémoire ».
+- **Windows Hello, contrôle de compte et programmes administrateur** (« cliquer OK », « cliquer
+  oui », « cliquer suivant » dans un installateur) : Windows cache ces fenêtres et refuse
   les clics simulés. Il faut l'**assistant d'accessibilité** `VoceaAcces.exe` (statut
   « UIAccess », comme Dragon ou le Narrateur) : `outils\acces\installer.ps1` le compile, le signe
   avec un certificat créé sur ce PC (clé privée supprimée ensuite), l'installe dans
-  `C:\Program Files\Vocea` (droits administrateur). Il n'agit que dans Windows Hello et la
-  question du contrôle de compte, et n'obéit qu'aux programmes du dossier de Vocea ; journal :
+  `C:\Program Files\Vocea` (droits administrateur). Il n'agit que dans Windows Hello, la
+  question du contrôle de compte et les fenêtres des programmes lancés en administrateur (jamais
+  l'écran de connexion), et n'obéit qu'aux programmes du dossier de Vocea ; journal :
   `%LOCALAPPDATA%\Vocea\acces.log`. Retirer : `outils\acces\desinstaller_admin.ps1` en
   administrateur. Contrôle de compte : choisir le niveau « ne pas estomper mon Bureau » ; sur
   le bureau sécurisé (écran assombri), aucun logiciel ne peut cliquer. Ses boutons restent
@@ -97,7 +103,11 @@ Vocea écoute.
   (« maj » ou « majuscule »),
   « tape alpha bravo charlie » → abc, « tape contrôle alpha » → Ctrl+A.
 - **Ouvrir un programme** du menu Démarrer ou du bureau : « ouvre Brave »,
-  « lance Visual Studio Code », « ouvre la calculatrice » (liste mise à jour toutes les 30 min).
+  « lance Visual Studio Code » ou « ouvre VS Code » (initiales), « ouvre la calculatrice »
+  (liste mise à jour toutes les 30 min). La fenêtre du programme passe au premier plan, sauf si
+  vous êtes allé dans une autre fenêtre pendant son démarrage. **Déjà ouvert** : sa fenêtre
+  revient au premier plan (restaurée si elle était réduite) au lieu de le relancer ; reconnu par
+  son programme (.exe, application du Store) ou par son titre (« … – Bloc-notes »).
   Un programme absent du menu Démarrer (ex. version portable) : créez une commande
   avec l'action « Lancer ».
 - **Fenêtres** : agrandir / réduire la fenêtre, fenêtre suivante / précédente,
@@ -128,7 +138,11 @@ sans tenir compte des accents ni des majuscules.
   (Gestionnaire d'identification, chiffré avec votre session, propre à ce PC). À la commande,
   **Windows Hello** (visage, empreinte ou code PIN) vérifie que c'est vous, puis Vocea tape le
   secret dans la fenêtre active, touche par touche : jamais dans le presse-papiers, le journal,
-  la vignette ni les fichiers. Refusé pendant l'enregistrement d'une macro.
+  la vignette ni les fichiers. Refusé pendant l'enregistrement d'une macro. Pendant que
+  Windows Hello attend, Vocea reste à l'écoute (« cliquer OK », « cliquer annuler ») ; la suite
+  de la commande (ex. Entrée) part une fois le secret tapé.
+- **Autres façons de dire une commande** : une par ligne, 6 lignes visibles et un ascenseur
+  pour les suivantes ; bouton **Apprendre en la prononçant…**.
 - **Vocabulaire** : mot tel qu'il s'écrit, formes mal entendues à corriger,
   case « prioritaire », bouton **Apprendre en le prononçant…**.
 - L'éditeur réécrit `commandes.yaml` et `vocabulaire.yaml` (les commentaires
