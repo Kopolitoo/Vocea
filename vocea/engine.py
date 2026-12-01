@@ -12,6 +12,7 @@ import sounddevice as sd
 from . import winapi
 from .actions import ActionRunner, insert_text
 from .asr import Transcriber
+from .collecte import CorrectionTracker
 from .audio import AudioListener
 from . import actions as actions_mod
 from . import sounds
@@ -65,6 +66,12 @@ class Engine:
         self.apps = lists.AppIndex()     # programmes pour « ouvrir … »
         self._list_phrases: dict = {}
         self._apps_refreshed = 0.0
+        # collecte de votre voix : « efface ça » puis redicté -> exemple pour l'apprentissage
+        col = cfg.section("collecte") if hasattr(cfg, "section") else {}
+        self.collecte = CorrectionTracker(enabled=bool(col.get("corrections", True)),
+                                          delay_s=float(col.get("delai_correction_s", 30)))
+        self.last_dictation: tuple | None = None   # (audio, texte Whisper) de la dernière dictée
+        self.voice_hooks: dict = {}      # phrase -> action, le temps qu'une fenêtre l'attend (« valider »)
 
     # -- état et notifications -------------------------------------------
     def add_listener(self, cb) -> None:
@@ -195,6 +202,7 @@ class Engine:
             self._drop_typed_space(out, space_before)
             self.insert(out, hwnd, exe)
             self.last_inserted = out
+            self.collecte.other()
         self.last_heard = phrase
         self._show("texte", out.strip() or phrase)
         self._notify()
@@ -213,6 +221,7 @@ class Engine:
         finally:
             self._force_keys = False
         self.last_inserted = inserted
+        self.collecte.other()
         if not inserted:
             self._context_after_command(steps)
         self._notify()
@@ -505,6 +514,12 @@ class Engine:
         # 3) commande(s) reconnue(s) dans le texte de Whisper (après prononciations apprises)
         cands = set(sysmap) | set(cmds)
         vtext = self.text.apply_vocab(text)
+        hook = self.voice_hooks.get(normalize_phrase(vtext)) or self.voice_hooks.get(normalize_phrase(text))
+        if hook:
+            log.info("Réponse à une fenêtre : %s", text)
+            self._show("commande", text)
+            hook()
+            return
         n_words = len(normalize_phrase(text).split())
         # ponctuation dite seule (« point », « trois points », « guillemet »…)
         if normalize_phrase(vtext) in self.text.punct_phrases and normalize_phrase(vtext) not in cands:
@@ -588,6 +603,9 @@ class Engine:
         self._drop_typed_space(out, space_before)
         self.insert(out, hwnd, exe)
         self.last_inserted = out
+        if out.strip():
+            self.collecte.dictated(seg, text)
+            self.last_dictation = (seg, text)
         self._show("texte", out.strip())
         if auto_period and out and out.rstrip(" ")[-1:] not in ".!?…:;,\n":
             fin = info.get("fin", time.time())
@@ -646,8 +664,11 @@ class Engine:
         self.last_heard = phrase
         self._show("commande", phrase)
         if phrase in sysmap:
+            if sysmap[phrase] not in ("effacer", "mal_compris"):
+                self.collecte.other()
             self.system_action(sysmap[phrase])
         else:
+            self.collecte.other()
             try:
                 inserted = self.runner.run(cmds[phrase])
             except MacroError as ex:
@@ -701,6 +722,9 @@ class Engine:
             if n and winapi.foreground_window() == self.ctx_hwnd:
                 winapi.press_combo(f"backspace*{n}")
                 self.ctx_history = self.ctx_history[:-n] if len(self.ctx_history) >= n else ""
+                self.collecte.erase()
+            else:
+                self.collecte.other()
             self.last_inserted = ""
         elif name == "enregistrer_macro":
             self.recorder.start()
@@ -955,5 +979,6 @@ class Engine:
         self._learn_cb = None
 
     def shutdown(self) -> None:
+        self.collecte.flush()
         if self.audio:
             self.audio.shutdown()

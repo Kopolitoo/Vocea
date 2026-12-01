@@ -73,6 +73,8 @@ DEFAULT_SETTINGS: dict = {
                                 "ouvre l'explorateur de vocabulaire"],
         "aide_memoire": ["ouvrir l'aide-mémoire", "ouvre l'aide-mémoire", "affiche l'aide-mémoire",
                          "quelles sont les commandes"],
+        "mal_compris": ["mal compris", "c'est mal compris", "corrige la phrase"],
+        "enregistrer_phrases": ["enregistrer des phrases", "enregistre des phrases"],
     },
     "texte": {
         "injection": "presse_papiers",
@@ -89,6 +91,7 @@ DEFAULT_SETTINGS: dict = {
     },
     "applications": {},
     "vignette": {"afficher": True, "duree_s": 4, "x": None, "y": None, "opacite": 0.93},
+    "collecte": {"corrections": True, "delai_correction_s": 30, "repetitions": 5},
     "demarrage": {"etat": "actif"},
     "sons": True,
 }

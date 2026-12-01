@@ -36,6 +36,8 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
   avec `outils/acces/installer.ps1` après toute modification de `VoceaAcces.cs`.
 - `dragon_import.py` : import du vocabulaire et des commandes Dragon (.txt, .xml, .dat).
 - `evaluation.py` : analyse des lectures guidées (taux d'erreur).
+- `collecte.py`, `collecte_ui.py` : exemples de sa voix (son + bon texte) dans `data/collecte/` :
+  corrections après « efface ça », « mal compris », « enregistrer des phrases » (étape 4).
 
 ## Travailler
 

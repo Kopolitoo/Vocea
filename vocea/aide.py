@@ -33,6 +33,8 @@ SYSTEM_HELP = {
     "editeur_commandes": ("Vocea", "Ouvre la fenêtre des commandes"),
     "editeur_vocabulaire": ("Vocea", "Ouvre la fenêtre du vocabulaire"),
     "aide_memoire": ("Vocea", "Ouvre cet aide-mémoire"),
+    "mal_compris": ("Correction", "Corrige la dernière phrase : sa voix et le bon texte sont gardés pour apprendre"),
+    "enregistrer_phrases": ("Vocea", "Enregistrer des phrases dites plusieurs fois, pour mieux reconnaître votre voix"),
     "enregistrer_macro": ("Macros", "Commence à enregistrer vos gestes (souris, clavier)"),
     "fin_macro": ("Macros", "Termine l'enregistrement de la macro"),
     "rejouer_macro": ("Macros", "Rejoue la dernière macro enregistrée"),
