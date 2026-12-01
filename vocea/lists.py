@@ -372,7 +372,9 @@ def front_new_window(before: set[int], fg_before: int, timeout: float = 10.0,
 
 
 # ======================================================================= cliquer sur un élément
-CLICK_TRIGGERS = {"cliquer", "clique", "cliquez", "cliques", "clic", "click", "cliquer", "clique"}
+# Whisper entend souvent « cliquets » pour « cliquez » (« Cliquets supprimés » dans Gmail)
+CLICK_TRIGGERS = {"cliquer", "clique", "cliquez", "cliques", "clic", "clics", "click",
+                  "cliquet", "cliquets", "cliquette", "cliquettes"}
 CLICK_FILLERS = {"sur", "le", "la", "les", "l", "un", "une", "du", "de", "bouton", "menu", "lien",
                  "onglet", "case", "element", "icone"}
 

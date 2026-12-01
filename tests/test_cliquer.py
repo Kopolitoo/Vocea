@@ -21,6 +21,8 @@ from vocea.textproc import TextProcessor
     ("Cliquer valider.", ("valider", "left", False)),
     ("clique sur le bouton Valider", ("valider", "left", False)),
     ("Cliquez sur Enregistrer sous", ("enregistrer sous", "left", False)),
+    ("Cliquets supprimés.", ("supprimes", "left", False)),          # Whisper, dans Gmail
+    ("cliquets corbeilles", ("corbeilles", "left", False)),
     ("Clique sur l'onglet Affichage", ("affichage", "left", False)),
     ("clic droit sur Fichier", ("fichier", "right", False)),
     ("double clic sur Ouvrir", ("ouvrir", "left", True)),
