@@ -15,7 +15,8 @@ micro:
 
 detection_parole:
   seuil: 0.5                  # sensibilité (0 à 1) : plus haut = moins sensible au bruit
-  silence_fin_ms: 450         # silence qui marque la fin d'une phrase (plus court = plus réactif)
+  silence_fin_ms: 450         # pause qui sépare deux prises de parole, donc un texte d'une commande
+                              # (plus court = plus réactif ; menu Réglages rapides → Pause avant une commande)
   preroll_ms: 250
   duree_min_ms: 150
   duree_max_s: 30
@@ -27,6 +28,8 @@ commandes:
   duree_max_s: 4.0            # au-delà, une prise de parole est forcément de la dictée
   seuil_flou: 90              # tolérance de la reconnaissance des commandes via Whisper (0-100)
   mots_max: 6
+  commande_seule: false       # true : une commande n'est exécutée que dite seule, entre deux pauses
+                              # (sinon « ça marche, tapez entrée » d'un trait tape le texte puis Entrée)
 
 # Commandes intégrées (toujours disponibles). Plusieurs formulations possibles.
 commandes_systeme:
