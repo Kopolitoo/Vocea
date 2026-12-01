@@ -271,28 +271,29 @@ def suggested_phrases(engine, limit: int = 40) -> list[str]:
     return res[:limit]
 
 
-# Commandes de base à enregistrer (écrites comme Whisper devrait les écrire)
+# Commandes de base à enregistrer, écrites comme Whisper devrait les écrire
 _ALPHABET = ["alpha", "bravo", "charlie", "delta", "écho", "François", "golgoth", "haricot", "india",
              "juliette", "kilo", "lima", "mike", "Noël", "oscar", "papa", "Québec", "Roméo", "sierra",
              "tango", "uniforme", "victor", "wagon", "xylophone", "youpi", "zoulou"]
 COMMANDES_DE_BASE = {
-    "Alphabet": [f"tape {m}" for m in _ALPHABET] + ["tape majuscule alpha", "tape maj bravo"],
-    "Touches": ["tape entrée", "tape un trait", "tape tabulation", "tape échap", "tape espace",
-                "tape retour arrière", "tape suppr", "tape flèche haut", "tape flèche bas",
-                "tape flèche gauche", "tape flèche droite", "tape haut", "tape bas", "tape début", "tape fin",
-                "tape page haut", "tape page bas", "tape F2", "tape F5", "tape bas trois fois"],
-    "Symboles": ["tape tiret", "tape moins", "tape point", "tape virgule", "tape arobase", "tape dièse",
-                 "tape dollar", "tape pourcent", "tape étoile", "tape plus", "tape égal", "tape underscore",
-                 "tape slash", "tape antislash", "tape parenthèse ouvrante", "tape parenthèse fermante",
-                 "tape accolade ouvrante", "tape accolade fermante", "tape crochet ouvrant",
-                 "tape crochet fermant", "tape guillemet", "tape apostrophe", "tape inférieur",
-                 "tape supérieur", "tape et commercial"],
+    # « taper » (dit « tapé ») : votre façon de dire ; seule exception, « tape entrée » (« tapentré »)
+    "Alphabet": [f"taper {m}" for m in _ALPHABET] + ["taper majuscule alpha", "taper maj bravo"],
+    "Touches": ["tape entrée", "taper tabulation", "taper échap", "taper espace", "taper retour",
+                "taper suppression", "taper flèche haut", "taper flèche bas", "taper flèche gauche",
+                "taper flèche droite", "taper haut", "taper bas", "taper début", "taper fin", "taper page haut",
+                "taper page bas", "taper F2", "taper F5", "taper bas trois fois"],
+    "Symboles": ["taper moins", "taper tiret", "taper plus", "taper point", "taper virgule", "taper arobase",
+                 "taper dièse", "taper dollar", "taper pourcent", "taper étoile", "taper égal", "taper underscore",
+                 "taper slash", "taper antislash", "taper parenthèse ouvrante", "taper parenthèse fermante",
+                 "taper accolade ouvrante", "taper accolade fermante", "taper crochet ouvrant",
+                 "taper crochet fermant", "taper guillemet", "taper apostrophe", "taper inférieur",
+                 "taper supérieur", "taper et commercial"],
     "Combinaisons": ["contrôle s", "contrôle c", "contrôle v", "contrôle x", "contrôle z", "contrôle a",
-                     "alt F4", "alt tab", "tape contrôle majuscule t", "tape contrôle entrée"],
-    "Chiffres et accents": [f"tape {c}" for c in ("zéro", "deux", "trois", "quatre", "cinq", "six", "sept",
-                                                   "huit", "neuf")]
-                           + ["tape e accent aigu", "tape e accent grave", "tape a accent grave",
-                              "tape c cédille", "tape e accent circonflexe"],
+                     "alt F4", "alt tab", "taper contrôle majuscule t", "taper contrôle entrée"],
+    "Chiffres et accents": [f"taper {c}" for c in ("zéro", "un", "deux", "trois", "quatre", "cinq", "six",
+                                                    "sept", "huit", "neuf")]
+                           + ["taper e accent aigu", "taper e accent grave", "taper a accent grave",
+                              "taper c cédille", "taper e accent circonflexe"],
     "Ponctuation": ["virgule", "point", "point à la ligne", "à la ligne", "nouveau paragraphe",
                     "point d'interrogation", "point d'exclamation", "points de suspension", "point-virgule",
                     "deux-points", "ouvrez les guillemets", "fermez les guillemets", "ouvrez la parenthèse",

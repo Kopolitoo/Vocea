@@ -194,3 +194,16 @@ def test_alphabet_complet_et_prudent():
     assert lists.vosk_phrases()["tape alpha"] == [{"texte": "a"}]
     assert lists.vosk_phrases()["tape maj alpha"] == [{"texte": "A"}]
     assert parse_key("mage alpha") is None and parse_key("Mage noir") is None   # « mage » seulement après « tape »
+
+
+def test_taper_un_est_le_chiffre_1():
+    """« taper un » se dit comme « taper 1 » : c'est le chiffre, pas un article."""
+    from vocea.lists import parse_key
+    assert parse_key("taper un") == [{"texte": "1"}]
+    assert parse_key("tape une") == [{"texte": "1"}]
+    assert parse_key("taper un trois fois") == [{"texte": "111"}]
+    assert parse_key("taper contrôle un") == [{"touches": "ctrl+1"}]
+    # « un » suivi d'un symbole reste un article
+    assert parse_key("taper un tiret") == [{"texte": "-"}]
+    assert parse_key("taper un plus") == [{"texte": "+"}]
+    assert parse_key("taper une étoile") == [{"texte": "*"}]

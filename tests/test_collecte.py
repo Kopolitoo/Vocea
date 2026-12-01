@@ -372,12 +372,12 @@ def test_fenetre_ajoute_un_theme_et_regle_les_repetitions(tk_root, monkeypatch, 
     assert lignes == collecte.COMMANDES_DE_BASE["Alphabet"]
     boutons["−"].invoke()                                      # 2 -> 1 fois
     boutons["Commencer"].invoke()
-    e.learning(son(0.1), "Tape alpha.")
+    e.learning(son(0.1), "Taper alpha.")
     for _ in range(3):
         tk_root.update()
         top.after(120)
         tk_root.update()
-    assert exemples(collecte_temporaire) == [("tape alpha", "Tape alpha.", "enregistrements")]
+    assert exemples(collecte_temporaire) == [("taper alpha", "Taper alpha.", "enregistrements")]
     boutons["Fermer"].invoke()
 
 
@@ -387,3 +387,11 @@ def _tous(w):
         out.append(c)
         out += _tous(c)
     return out
+
+
+def test_commandes_de_base_a_l_infinitif():
+    """« taper » (dit « tapé ») partout, sauf « tape entrée » ; ni « trait », ni « suppr »."""
+    toutes = [p for ps in collecte.COMMANDES_DE_BASE.values() for p in ps]
+    assert not any(p.startswith("tape ") and p != "tape entrée" for p in toutes)
+    assert "taper retour" in toutes and "taper suppression" in toutes and "taper plus" in toutes
+    assert "taper un" in toutes and not any("trait" in p or "suppr " in p + " " for p in toutes)

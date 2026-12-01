@@ -104,6 +104,7 @@ ACCENTED = {"e accent aigu": "é", "e accent grave": "è", "e accent circonflexe
             "i trema": "ï"}
 DIGITS = {"zero": "0", "un": "1", "deux": "2", "trois": "3", "quatre": "4", "cinq": "5", "six": "6",
           "sept": "7", "huit": "8", "neuf": "9"}
+DIGITS["une"] = "1"
 for _d in "0123456789":
     DIGITS[_d] = _d
 
@@ -133,6 +134,11 @@ def _spell(tokens: list[str], upper_first: bool = False) -> str | None:
     return "".join(out) or None
 
 
+def _just_one(tokens: list[str]) -> bool:
+    """« un » seul (ou « un trois fois ») : le chiffre 1, pas un article (« taper un » = « taper 1 »)."""
+    return bool(tokens) and tokens[0] in ("un", "une") and _count(tokens)[0] == tokens[:1]
+
+
 def parse_key(text: str) -> list[dict] | None:
     """Phrase « taper … » -> actions Vocea, ou None si ce n'en est pas une."""
     tokens = canon(text).split()
@@ -143,7 +149,7 @@ def parse_key(text: str) -> list[dict] | None:
         i = 1
     elif tokens[0] not in MODIFIERS:          # sans déclencheur : seulement « contrôle s », « alt F4 »…
         return None
-    while i < len(tokens) and tokens[i] in FILLERS:
+    while i < len(tokens) and tokens[i] in FILLERS and not _just_one(tokens[i:]):
         i += 1
     mods: list[str] = []
     known = {**MODIFIERS, **MODIFIER_VARIANTS} if i == 1 or tokens[0] in TAPE_TRIGGERS else MODIFIERS
@@ -156,7 +162,7 @@ def parse_key(text: str) -> list[dict] | None:
             mods.append(m)
         i += 1
     rest, n = _count(tokens[i:])
-    while rest and rest[0] in FILLERS and " ".join(rest) not in SYMBOLS and " ".join(rest) not in LETTER_NAMES:
+    while rest and rest[0] in FILLERS and " ".join(rest) not in SYMBOLS and " ".join(rest) not in LETTER_NAMES             and not _just_one(rest):
         rest = rest[1:]
     key = " ".join(rest)
     if not key:
