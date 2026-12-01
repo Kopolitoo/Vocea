@@ -277,9 +277,9 @@ _ALPHABET = ["alpha", "bravo", "charlie", "delta", "écho", "François", "golgot
              "tango", "uniforme", "victor", "wagon", "xylophone", "youpi", "zoulou"]
 COMMANDES_DE_BASE = {
     # « taper » (dit « tapé ») : votre façon de dire ; seule exception, « tape entrée » (« tapentré »)
-    "Alphabet": [f"taper {m}" for m in _ALPHABET] + ["taper majuscule alpha", "taper maj bravo"],
+    "Alphabet": [f"taper {m}" for m in _ALPHABET] + ["taper maj alpha", "taper maj bravo", "taper maj sierra"],
     # lettres simples (« taper bé ») : se confondent plus à l'oreille (bé, dé, té, pé, vé)
-    "Lettres": [f"taper {c}" for c in "abcdefghijklmnopqrstuvwxyz"] + ["taper majuscule b", "taper maj d"],
+    "Lettres": [f"taper {c}" for c in "abcdefghijklmnopqrstuvwxyz"] + ["taper maj b", "taper maj d", "taper maj i grec"],
     "Touches": ["tape entrée", "taper tabulation", "taper échap", "taper espace", "taper retour",
                 "taper suppression", "taper flèche haut", "taper flèche bas", "taper flèche gauche",
                 "taper flèche droite", "taper haut", "taper bas", "taper début", "taper fin", "taper page haut",
@@ -291,7 +291,7 @@ COMMANDES_DE_BASE = {
                  "taper crochet fermant", "taper guillemet", "taper apostrophe", "taper inférieur",
                  "taper supérieur", "taper et commercial"],
     "Combinaisons": ["contrôle s", "contrôle c", "contrôle v", "contrôle x", "contrôle z", "contrôle a",
-                     "alt F4", "alt tab", "taper contrôle majuscule t", "taper contrôle entrée"],
+                     "alt F4", "alt tab", "taper contrôle maj sierra", "taper contrôle maj tango", "taper contrôle entrée"],
     "Chiffres et accents": [f"taper {c}" for c in ("zéro", "un", "deux", "trois", "quatre", "cinq", "six",
                                                     "sept", "huit", "neuf")]
                            + ["taper e accent aigu", "taper e accent grave", "taper a accent grave",
