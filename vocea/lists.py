@@ -399,6 +399,29 @@ def parse_click(text: str) -> tuple[str, str, bool] | None:
     return " ".join(rest), button, double
 
 
+CHOICE_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7,
+                "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14,
+                "quinze": 15, "seize": 16, "premier": 1, "premiere": 1, "second": 2, "seconde": 2,
+                "deuxieme": 2, "troisieme": 3, "quatrieme": 4, "cinquieme": 5}
+CHOICE_FILLERS = {"numero", "num", "n", "no", "cliquer", "clique", "cliquez", "clic", "click", "le", "la",
+                  "sur", "choisir", "choisis", "choix", "bouton"}
+CHOICE_CANCEL = {"annuler", "annule", "annulez", "aucun", "aucune", "rien"}
+
+
+def parse_choice(text: str) -> int | None:
+    """Après les pastilles numérotées : « numéro deux », « 2 », « cliquer trois » -> 2, 3… ;
+    « annuler » -> 0 ; None si ce n'est pas un choix."""
+    tokens = [t for t in canon(text).split() if t not in CHOICE_FILLERS]
+    if len(tokens) != 1:
+        return None
+    t = tokens[0]
+    if t in CHOICE_CANCEL:
+        return 0
+    if t.isdigit() and 0 < int(t) < 100:
+        return int(t)
+    return CHOICE_WORDS.get(t)
+
+
 def parse_open(text: str) -> str | None:
     """« ouvre le programme Brave » -> « brave » ; None si ce n'est pas une commande « ouvrir »."""
     tokens = canon(text).split()

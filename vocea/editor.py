@@ -379,11 +379,15 @@ class CommandsTab(_ListPane):
         arow = ttk.Frame(f)
         arow.grid(row=7, column=0, sticky="we", pady=(2, 10))
         arow.columnconfigure(0, weight=1)
-        self.t_alias = tk.Text(arow, height=3, wrap="word", **_text_colors())
+        # 6 lignes visibles, et un ascenseur (large, clic au regard) pour voir les suivantes
+        self.t_alias = tk.Text(arow, height=6, wrap="word", **_text_colors())
         self.t_alias.grid(row=0, column=0, sticky="we")
         self.t_alias.bind("<KeyRelease>", self.mark)
+        sb_alias = ttk.Scrollbar(arow, orient="vertical", command=self.t_alias.yview)
+        sb_alias.grid(row=0, column=1, sticky="ns")
+        self.t_alias.configure(yscrollcommand=sb_alias.set)
         ttk.Button(arow, text="🎤  Apprendre en la prononçant…", command=self.learn).grid(
-            row=0, column=1, sticky="n", padx=(8, 0))
+            row=0, column=2, sticky="n", padx=(8, 0))
 
         ttk.Label(f, text="Actions (exécutées dans l'ordre)").grid(row=8, column=0, sticky="w")
         box = ttk.Frame(f)

@@ -201,6 +201,7 @@ class Engine:
 
     def _run_list(self, steps: list[dict], label: str) -> None:
         """Exécute une commande à liste (« taper … ») : texte inséré ou touches."""
+        self._clear_choice()                  # une autre commande : les pastilles disparaissent
         log.info("Commande à liste : %s -> %s", label, steps)
         self._show("commande", label)
         self.last_heard = label
@@ -434,6 +435,8 @@ class Engine:
                 log.info("Vosk a proposé « %s » (confiance %.2f) : trop peu de voix (%.0f ms), non retenu",
                          phrase, conf, info.get("voix_ms", 0))
                 conf = 0.0
+            if phrase and conf >= conf_min and self._take_choice(phrase, final=False):
+                return
             if phrase and conf >= conf_min and phrase not in sysmap and phrase not in cmds \
                     and phrase in self.text.punct_phrases:
                 log.info("Ponctuation (Vosk %.2f) : %s", conf, phrase)
@@ -479,6 +482,8 @@ class Engine:
                      f" [ignoré : {why}]" if hallu and text else "", text)
         self._diag(seg, info, type="whisper", texte=text, ignore=why if hallu else None, vosk=phrase,
                    vosk_confiance=conf, no_speech=meta.get("no_speech"), logprob=meta.get("logprob"), app=exe)
+        if text and self._take_choice(text, final=not hallu):   # « numéro 2 » après les pastilles
+            return
         if hallu:
             if text:
                 self._show("ignore", f"{text}   (ignoré : {why})")
@@ -617,6 +622,7 @@ class Engine:
         return (recent or in_context) and weak
 
     def _execute(self, phrase: str, sysmap: dict, cmds: dict) -> None:
+        self._clear_choice()                  # une autre commande : les pastilles disparaissent
         self.last_heard = phrase
         self._show("commande", phrase)
         if phrase in sysmap:
@@ -734,7 +740,7 @@ class Engine:
         hwnd = winapi.foreground_window()
         self.last_heard = f"cliquer {target}"
         try:
-            ok, msg = ecran.find_and_click(hwnd, target, button, double)
+            ok, msg = ecran.find_and_click(hwnd, target, button, double, choose=self._offer_choice)
         except Exception:
             log.exception("Cliquer « %s »", target)
             ok, msg = False, f"« {target} » : lecture de la fenêtre impossible"
@@ -747,6 +753,63 @@ class Engine:
         self.reset_context()          # le curseur de saisie a pu changer de place
         self._notify()
         return ok
+
+    CHOICE_DELAY_S = 30
+
+    def _offer_choice(self, elements, button: str, double: bool) -> None:
+        """Plusieurs éléments de même nom : pastilles numérotées, puis « numéro 2 »."""
+        from . import numeros
+        self._choice = {"elements": list(elements), "button": button, "double": double,
+                        "jusqua": time.time() + self.CHOICE_DELAY_S}
+        try:
+            numeros.show(elements)
+        except Exception:
+            log.exception("Pastilles numérotées")
+
+    def _clear_choice(self) -> None:
+        if getattr(self, "_choice", None):
+            self._choice = None
+            try:
+                from . import numeros
+                numeros.hide()
+            except Exception:
+                log.exception("Pastilles numérotées")
+
+    def _take_choice(self, text: str, final: bool) -> bool:
+        """Si des pastilles attendent un numéro : « numéro 2 » clique le 2e élément, « annuler »
+        les retire. `final` : rien d'autre ne sera essayé (on retire alors les pastilles)."""
+        c = getattr(self, "_choice", None)
+        if not c:
+            return False
+        if time.time() > c["jusqua"]:
+            self._clear_choice()
+            return False
+        n = lists.parse_choice(text)
+        if n is None:
+            if final:
+                self._clear_choice()          # vous êtes passé à autre chose
+            return False
+        if n == 0:
+            self._clear_choice()
+            self._show("ignore", "Choix annulé")
+            return True
+        if n > len(c["elements"]):
+            self._sound("erreur")
+            self._show("ignore", f"Pas de numéro {n} : de 1 à {len(c['elements'])}")
+            return True
+        el = c["elements"][n - 1]
+        self._clear_choice()
+        from . import ecran
+        log.info("Cliquer : numéro %d -> %s « %s »", n, el.kind, el.name)
+        try:
+            ecran.press(el, c["button"], c["double"])
+            self._show("commande", f"clic : {el.kind} « {el.name} » (numéro {n})")
+        except Exception:
+            log.exception("Cliquer numéro %d", n)
+            self._sound("erreur")
+        self.reset_context()
+        self._notify()
+        return True
 
     def type_secret(self, name: str, after=None) -> None:
         """Tape un secret du coffre de Windows, après Windows Hello. Le secret n'est jamais

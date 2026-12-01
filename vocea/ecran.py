@@ -46,6 +46,7 @@ class Element:
     rect: tuple[int, int, int, int]          # gauche, haut, droite, bas (pixels physiques)
     order: int = 0                            # ordre de lecture (haut-gauche d'abord)
     raw: object = None
+    own: bool = False                         # bouton d'une fenêtre de Vocea (raw = son action)
 
     @property
     def center(self) -> tuple[int, int]:
@@ -70,9 +71,28 @@ def norm(s: str) -> str:
 # ------------------------------------------------------------------- choix de l'élément
 def best_match(spoken: str, elements: list[Element], min_score: int = 82) -> tuple[Element | None, int]:
     """L'élément dont le nom correspond le mieux, et le nombre d'éléments de même nom."""
+    scored = _scored(spoken, elements, min_score)
+    if not scored:
+        return None, 0
+    top = scored[0]
+    same = sum(1 for s in scored if s[0] == top[0])
+    return top[3], same
+
+
+def tied(spoken: str, elements: list[Element], min_score: int = 82) -> list[Element]:
+    """Tous les éléments à égalité en tête (même nom), dans l'ordre de lecture : on les numérote."""
+    scored = _scored(spoken, elements, min_score)
+    if not scored:
+        return []
+    best = scored[0][0]
+    same = [s[3] for s in scored if s[0] == best]
+    return sorted(same, key=lambda e: (e.rect[1] // 10, e.rect[0]))
+
+
+def _scored(spoken: str, elements: list[Element], min_score: int) -> list:
     want = norm(spoken)
     if not want:
-        return None, 0
+        return []
     scored = []
     for e in elements:
         n = norm(e.name)
@@ -88,12 +108,8 @@ def best_match(spoken: str, elements: list[Element], min_score: int = 82) -> tup
             score = int(fuzz.ratio(want, n))   # « valide » / « valider »
         if score >= min_score:
             scored.append((score, -TYPE_PRIORITY.get(e.control_type, 2), -e.order, e))
-    if not scored:
-        return None, 0
     scored.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
-    top = scored[0]
-    same = sum(1 for s in scored if s[0] == top[0])
-    return top[3], same
+    return scored
 
 
 # ------------------------------------------------------------------- UI Automation
@@ -177,27 +193,48 @@ def click(element: Element, button: str = "left", double: bool = False) -> None:
         m.position = old
 
 
-def _click_own(hwnd: int, spoken: str, button: str, double: bool, t0: float) -> tuple[bool, str]:
-    """Fenêtres de Vocea (Tk) : UI Automation n'y voit aucun bouton, on les lit directement."""
-    from . import ui
-    elements = ui.own_elements(hwnd)
-    el, same = best_match(spoken, elements)
-    ms = (time.perf_counter() - t0) * 1000
-    if el is None:
-        log.info("Cliquer « %s » dans Vocea : introuvable parmi %d éléments (%.0f ms) : %s", spoken,
-                 len(elements), ms, ", ".join(sorted({e.name for e in elements})[:20]))
-        return False, f"« {spoken} » introuvable dans la fenêtre"
-    log.info("Cliquer « %s » dans Vocea -> %s « %s »%s (%.0f ms)", spoken, el.kind, el.name,
-             f", {same} de même nom : le premier" if same > 1 else "", ms)
-    if button == "left" and not double and callable(el.raw):
+def press(el: Element, button: str = "left", double: bool = False) -> None:
+    """Clique sur l'élément : bouton de Vocea appelé directement, sinon vrai clic de souris."""
+    if button == "left" and not double and el.own and callable(el.raw):
+        from . import ui
         ui.invoke(el.raw)                  # comme un clic, sans bouger la souris
     else:
         click(el, button, double)
+
+
+def _choose_or_click(spoken: str, elements: list[Element], button: str, double: bool, choose,
+                     where: str, ms: float) -> tuple[bool, str]:
+    same = tied(spoken, elements)
+    if len(same) > 1 and choose is not None:
+        log.info("Cliquer « %s »%s : %d éléments de même nom (« %s ») : numérotés (%.0f ms)",
+                 spoken, where, len(same), same[0].name, ms)
+        choose(same, button, double)
+        return True, f"{len(same)} « {same[0].name} » : dites « numéro 1 », « numéro 2 »…"
+    el = same[0]
+    log.info("Cliquer « %s »%s -> %s « %s »%s (%.0f ms, %d éléments)", spoken, where, el.kind, el.name,
+             f", {len(same)} de même nom : le premier" if len(same) > 1 else "", ms, len(elements))
+    press(el, button, double)
     return True, f"{el.kind} « {el.name} »"
 
 
-def find_and_click(hwnd: int, spoken: str, button: str = "left", double: bool = False) -> tuple[bool, str]:
-    """Renvoie (cliqué, message pour la vignette)."""
+def _click_own(hwnd: int, spoken: str, button: str, double: bool, t0: float, choose) -> tuple[bool, str]:
+    """Fenêtres de Vocea (Tk) : UI Automation n'y voit aucun bouton, on les lit directement."""
+    from . import ui
+    elements = ui.own_elements(hwnd)
+    for e in elements:
+        e.own = True
+    ms = (time.perf_counter() - t0) * 1000
+    if not tied(spoken, elements):
+        log.info("Cliquer « %s » dans Vocea : introuvable parmi %d éléments (%.0f ms) : %s", spoken,
+                 len(elements), ms, ", ".join(sorted({e.name for e in elements})[:20]))
+        return False, f"« {spoken} » introuvable dans la fenêtre"
+    return _choose_or_click(spoken, elements, button, double, choose, " dans Vocea", ms)
+
+
+def find_and_click(hwnd: int, spoken: str, button: str = "left", double: bool = False,
+                   choose=None) -> tuple[bool, str]:
+    """Renvoie (cliqué, message pour la vignette). Plusieurs éléments de même nom : si `choose`
+    est donné, choose(éléments, bouton, double) les fait numéroter au lieu de cliquer le premier."""
     from . import winapi
     exe = winapi.window_exe(hwnd)
     security = exe in PROTECTED_EXES or (not exe and _class_name(hwnd) == SECURITY_DIALOG_CLASS)
@@ -214,21 +251,16 @@ def find_and_click(hwnd: int, spoken: str, button: str = "left", double: bool = 
         return False, "Fenêtre de sécurité Windows : regardez la caméra, ou cliquez avec Prunel"
     t0 = time.perf_counter()
     if winapi.window_pid(hwnd) == os.getpid():
-        return _click_own(hwnd, spoken, button, double, t0)
+        return _click_own(hwnd, spoken, button, double, t0, choose)
     elements = list_elements(hwnd)
-    el, same = best_match(spoken, elements)
-    if el is None:
+    if not tied(spoken, elements):
         # les navigateurs (Brave, Chrome, Edge) n'exposent leur page qu'après une 1re demande
         time.sleep(0.3)
         elements = list_elements(hwnd)
-        el, same = best_match(spoken, elements)
     ms = (time.perf_counter() - t0) * 1000
-    if el is None:
+    if not tied(spoken, elements):
         names = sorted({e.name for e in elements if e.control_type in (50000, 50011, 50031)})[:15]
         log.info("Cliquer « %s » : introuvable parmi %d éléments (%.0f ms). Boutons et menus : %s",
                  spoken, len(elements), ms, ", ".join(names))
         return False, f"« {spoken} » introuvable dans la fenêtre"
-    log.info("Cliquer « %s » -> %s « %s »%s (%.0f ms, %d éléments)", spoken, el.kind, el.name,
-             f", {same} de même nom : le premier" if same > 1 else "", ms, len(elements))
-    click(el, button, double)
-    return True, f"{el.kind} « {el.name} »"
+    return _choose_or_click(spoken, elements, button, double, choose, "", ms)

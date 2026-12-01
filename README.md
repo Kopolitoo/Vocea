@@ -79,6 +79,9 @@ Vocea écoute.
   onglets… de la fenêtre active et des menus ouverts (UI Automation de Windows, comme les
   lecteurs d'écran), clique au centre puis remet le pointeur à sa place. Un nom partiel suffit ;
   vos commandes de même nom passent avant. Introuvable : rien n'est tapé, la vignette le dit.
+  **Plusieurs éléments de même nom** : des pastilles jaunes numérotées s'affichent à côté de
+  chacun ; dites « numéro 2 » (ou « deux », « cliquer deux », « le premier ») pour choisir,
+  « annuler » pour les retirer. Elles disparaissent aussi après 30 s ou à la commande suivante.
   Dans les fenêtres de Vocea (éditeur, aide-mémoire…), invisibles pour UI Automation, Vocea lit
   lui-même ses boutons, cases et onglets : « cliquer enregistrer », « cliquer aide-mémoire ».
 - **Windows Hello et contrôle de compte** (« cliquer OK », « cliquer oui », « cliquer non ») :
@@ -135,6 +138,8 @@ sans tenir compte des accents ni des majuscules.
   la vignette ni les fichiers. Refusé pendant l'enregistrement d'une macro. Pendant que
   Windows Hello attend, Vocea reste à l'écoute (« cliquer OK », « cliquer annuler ») ; la suite
   de la commande (ex. Entrée) part une fois le secret tapé.
+- **Autres façons de dire une commande** : une par ligne, 6 lignes visibles et un ascenseur
+  pour les suivantes ; bouton **Apprendre en la prononçant…**.
 - **Vocabulaire** : mot tel qu'il s'écrit, formes mal entendues à corriger,
   case « prioritaire », bouton **Apprendre en le prononçant…**.
 - L'éditeur réécrit `commandes.yaml` et `vocabulaire.yaml` (les commentaires

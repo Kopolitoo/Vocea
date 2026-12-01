@@ -92,7 +92,7 @@ def make_engine(monkeypatch, clicked, executed):
     monkeypatch.setattr(engine_mod.winapi, "window_exe", lambda h: "notepad.exe")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: None)
     monkeypatch.setattr(ecran, "find_and_click",
-                        lambda hwnd, t, b="left", d=False: clicked.append((t, b, d)) or (True, f"bouton « {t} »"))
+                        lambda hwnd, t, b="left", d=False, choose=None: clicked.append((t, b, d)) or (True, f"bouton « {t} »"))
     orig = e._execute
     e._execute = lambda p, s, c: executed.append(p) or None
 
@@ -173,3 +173,64 @@ def test_ouvrir_par_initiales():
     assert a.find("vs code")["nom"] == "Visual Studio Code"
     assert a.find("vsc")["nom"] == "Visual Studio Code"
     assert a.find("keepass")["nom"] == "KeePassXC"
+
+
+# ---------------------------------------------------------------- plusieurs éléments de même nom
+def test_choix_par_numero():
+    from vocea.lists import parse_choice
+    assert parse_choice("Numéro deux.") == 2
+    assert parse_choice("2") == 2 and parse_choice("N° 3") == 3
+    assert parse_choice("cliquer trois") == 3 and parse_choice("le premier") == 1
+    assert parse_choice("annuler") == 0
+    assert parse_choice("deux points") is None and parse_choice("bonjour") is None
+
+
+def test_pastilles_puis_numero(monkeypatch):
+    """Deux « Enregistrer » : pastilles numérotées, puis « numéro 2 » clique le second."""
+    from vocea import numeros, winapi
+    els = [Element("Enregistrer", 50000, (10, 300, 90, 330)), Element("Enregistrer", 50000, (10, 100, 90, 130)),
+           Element("Annuler", 50000, (100, 100, 190, 130))]
+    monkeypatch.setattr(ecran, "list_elements", lambda h, limit=400: els)
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "notepad.exe")
+    monkeypatch.setattr(winapi, "window_pid", lambda h: -1)
+    monkeypatch.setattr(engine_mod.winapi, "foreground_window", lambda: 42)
+    shown, hidden, clicked = [], [], []
+    monkeypatch.setattr(numeros, "show", lambda e: shown.append(list(e)))
+    monkeypatch.setattr(numeros, "hide", lambda: hidden.append(1))
+    monkeypatch.setattr(ecran, "click", lambda el, b="left", d=False: clicked.append(el.rect))
+    cfg = Config()
+    cfg.settings["sons"] = False
+    e = Engine(cfg)
+    e.state = ACTIVE
+    assert e.click_by_name("enregistrer")
+    assert clicked == [] and len(shown) == 1
+    assert [x.rect[1] for x in shown[0]] == [100, 300]          # numérotés dans l'ordre de lecture
+    assert e._take_choice("numéro cinq", final=True) and clicked == []   # trop grand : refusé, on attend
+    assert e._take_choice("numéro deux", final=True)
+    assert clicked == [(10, 300, 90, 330)] and hidden
+    assert not e._take_choice("numéro deux", final=True)        # plus rien en attente
+
+
+def test_autre_phrase_retire_les_pastilles(monkeypatch):
+    from vocea import numeros
+    hidden = []
+    monkeypatch.setattr(numeros, "show", lambda e: None)
+    monkeypatch.setattr(numeros, "hide", lambda: hidden.append(1))
+    cfg = Config()
+    cfg.settings["sons"] = False
+    e = Engine(cfg)
+    e._offer_choice([Element("A", 50000, (0, 0, 9, 9))] * 2, "left", False)
+    assert not e._take_choice("bonjour à tous", final=False) and not hidden   # Vosk : on attend Whisper
+    assert not e._take_choice("bonjour à tous", final=True) and hidden
+
+
+def test_un_seul_element_pas_de_pastilles(monkeypatch):
+    from vocea import numeros, winapi
+    monkeypatch.setattr(ecran, "list_elements", lambda h, limit=400: [Element("Annuler", 50000, (0, 0, 9, 9))])
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "notepad.exe")
+    monkeypatch.setattr(winapi, "window_pid", lambda h: -1)
+    shown, clicked = [], []
+    monkeypatch.setattr(numeros, "show", lambda e: shown.append(e))
+    monkeypatch.setattr(ecran, "click", lambda el, b="left", d=False: clicked.append(el.name))
+    ok, _ = ecran.find_and_click(42, "annuler", choose=lambda *a: shown.append(a))
+    assert ok and clicked == ["Annuler"] and shown == []
