@@ -318,7 +318,10 @@ class AppIndex:
             k = e["cle"]
             toks = [t for t in k.split() if t not in VENDORS]
             k2 = " ".join(toks)
-            if q in (k, k2):
+            # initiales : « vs code » / « vsc » -> Visual Studio Code
+            sigles = {"".join(t[0] for t in toks[:n]) + (" " + " ".join(toks[n:]) if toks[n:] else "")
+                      for n in range(2, len(toks) + 1)} if len(toks) >= 2 else set()
+            if q in (k, k2) or q in sigles:
                 score = 100.0
             else:
                 score = max(fuzz.ratio(q, k), fuzz.ratio(q, k2), fuzz.ratio(phonetic(q), phonetic(k2)) * 0.98)
@@ -331,10 +334,41 @@ class AppIndex:
 
     @staticmethod
     def launch(entry: dict) -> None:
+        from . import winapi
+        try:
+            winapi.allow_foreground_any()
+        except Exception:
+            pass
         if entry["type"] == "startapp":
             subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{entry['cible']}"])
         else:
             os.startfile(entry["cible"])
+
+
+def front_new_window(before: set[int], fg_before: int, timeout: float = 10.0,
+                     win=None, sleep=time.sleep, clock=time.monotonic) -> int | None:
+    """Après « ouvrir … » : attend la fenêtre du programme lancé et la met au premier plan.
+    Windows la laisse souvent derrière (Vocea n'est pas la fenêtre active quand il lance).
+    `before` : fenêtres principales avant le lancement ; `fg_before` : fenêtre active à ce moment.
+    Ne vole pas le premier plan si l'utilisateur est passé ailleurs entre-temps."""
+    if win is None:
+        from . import winapi as win
+    end = clock() + timeout
+    while clock() < end:
+        sleep(0.15)
+        new = [h for h in win.main_windows() if h not in before]
+        if not new:
+            continue
+        hwnd = new[0]
+        fg = win.foreground_window()
+        if fg == hwnd:
+            return hwnd                       # il s'est mis devant tout seul
+        if fg not in (fg_before, 0) and fg not in new and win.window_pid(fg) != os.getpid():
+            return None                       # l'utilisateur travaille ailleurs : on ne dérange pas
+        sleep(0.3)                            # laisse la fenêtre finir de s'afficher
+        win.activate(hwnd)
+        return hwnd
+    return None
 
 
 # ======================================================================= cliquer sur un élément

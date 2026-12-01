@@ -245,6 +245,93 @@ def run(fn) -> None:
     _q.put(fn)
 
 
+# --------------------------------------------------------------- « cliquer <nom> » chez Vocea
+# Les boutons Tk ne sont pas visibles par UI Automation : on les lit directement ici.
+_TK_TYPES = {"TButton": 50000, "Button": 50000, "TCheckbutton": 50002, "Checkbutton": 50002,
+             "TRadiobutton": 50013, "Radiobutton": 50013, "TMenubutton": 50011, "Menubutton": 50011}
+
+
+def _tk_disabled(w) -> bool:
+    try:
+        return bool(w.instate(["disabled"]))
+    except Exception:
+        try:
+            return str(w.cget("state")) == "disabled"
+        except Exception:
+            return False
+
+
+def _collect_tk(root, hwnd: int) -> list:
+    from .ecran import Element
+    tops = [root] + [w for w in _descendants(root) if w.winfo_class() == "Toplevel"]
+    out = []
+    for top in tops:
+        try:
+            if not top.winfo_viewable():
+                continue
+            if hwnd and hwnd not in (int(top.wm_frame(), 16), top.winfo_id()):
+                continue
+        except Exception:
+            continue
+        for w in _descendants(top):
+            try:
+                if w.winfo_toplevel() is not top or not w.winfo_viewable():
+                    continue
+                cls = w.winfo_class()
+                x, y = w.winfo_rootx(), w.winfo_rooty()
+                rect = (x, y, x + w.winfo_width(), y + w.winfo_height())
+                if cls in _TK_TYPES:
+                    text = str(w.cget("text") or "").strip()
+                    if text and not _tk_disabled(w):
+                        out.append(Element(text, _TK_TYPES[cls], rect,
+                                           raw=getattr(w, "invoke", None) if cls != "TMenubutton" else None))
+                elif cls == "TNotebook":
+                    for tab in w.tabs():
+                        text = str(w.tab(tab, "text") or "").strip()
+                        if text and str(w.tab(tab, "state")) != "disabled":
+                            out.append(Element(text, 50019, rect, raw=lambda w=w, tab=tab: w.select(tab)))
+            except Exception:
+                continue
+    for i, e in enumerate(sorted(out, key=lambda e: (e.rect[1] // 10, e.rect[0]))):
+        e.order = i
+    return out
+
+
+def _descendants(w):
+    for c in w.winfo_children():
+        yield c
+        yield from _descendants(c)
+
+
+def own_elements(hwnd: int, timeout: float = 2.0) -> list:
+    """Boutons, cases et onglets visibles de la fenêtre Vocea `hwnd`."""
+    if _thread is None or not _thread.is_alive() or threading.current_thread() is _thread:
+        return []
+    result, done = [], threading.Event()
+
+    def job(root):
+        try:
+            result.extend(_collect_tk(root, hwnd))
+        finally:
+            done.set()
+    _q.put(job)
+    done.wait(timeout)
+    return list(result)
+
+
+def invoke(fn, timeout: float = 2.0) -> None:
+    """Appelle fn() (un bouton Tk) dans le fil des fenêtres."""
+    done = threading.Event()
+
+    def job(_root):
+        try:
+            fn()
+        finally:
+            done.set()
+    _q.put(job)
+    done.wait(timeout)
+
+
 class SingleWindow:
     """Verrou « une seule fenêtre de ce type » qui se libère tout seul si le fil des fenêtres
     a redémarré entre-temps (sinon une fenêtre perdue empêcherait toute réouverture)."""

@@ -79,6 +79,8 @@ Vocea écoute.
   onglets… de la fenêtre active et des menus ouverts (UI Automation de Windows, comme les
   lecteurs d'écran), clique au centre puis remet le pointeur à sa place. Un nom partiel suffit ;
   vos commandes de même nom passent avant. Introuvable : rien n'est tapé, la vignette le dit.
+  Dans les fenêtres de Vocea (éditeur, aide-mémoire…), invisibles pour UI Automation, Vocea lit
+  lui-même ses boutons, cases et onglets : « cliquer enregistrer », « cliquer aide-mémoire ».
 - **Windows Hello et contrôle de compte** (« cliquer OK », « cliquer oui », « cliquer non ») :
   Windows cache ces fenêtres et refuse
   les clics simulés. Il faut l'**assistant d'accessibilité** `VoceaAcces.exe` (statut
@@ -97,7 +99,9 @@ Vocea écoute.
   (« maj » ou « majuscule »),
   « tape alpha bravo charlie » → abc, « tape contrôle alpha » → Ctrl+A.
 - **Ouvrir un programme** du menu Démarrer ou du bureau : « ouvre Brave »,
-  « lance Visual Studio Code », « ouvre la calculatrice » (liste mise à jour toutes les 30 min).
+  « lance Visual Studio Code » ou « ouvre VS Code » (initiales), « ouvre la calculatrice »
+  (liste mise à jour toutes les 30 min). La fenêtre du programme passe au premier plan, sauf si
+  vous êtes allé dans une autre fenêtre pendant son démarrage.
   Un programme absent du menu Démarrer (ex. version portable) : créez une commande
   avec l'action « Lancer ».
 - **Fenêtres** : agrandir / réduire la fenêtre, fenêtre suivante / précédente,
@@ -128,7 +132,9 @@ sans tenir compte des accents ni des majuscules.
   (Gestionnaire d'identification, chiffré avec votre session, propre à ce PC). À la commande,
   **Windows Hello** (visage, empreinte ou code PIN) vérifie que c'est vous, puis Vocea tape le
   secret dans la fenêtre active, touche par touche : jamais dans le presse-papiers, le journal,
-  la vignette ni les fichiers. Refusé pendant l'enregistrement d'une macro.
+  la vignette ni les fichiers. Refusé pendant l'enregistrement d'une macro. Pendant que
+  Windows Hello attend, Vocea reste à l'écoute (« cliquer OK », « cliquer annuler ») ; la suite
+  de la commande (ex. Entrée) part une fois le secret tapé.
 - **Vocabulaire** : mot tel qu'il s'écrit, formes mal entendues à corriger,
   case « prioritaire », bouton **Apprendre en le prononçant…**.
 - L'éditeur réécrit `commandes.yaml` et `vocabulaire.yaml` (les commentaires

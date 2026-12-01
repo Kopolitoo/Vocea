@@ -7,6 +7,7 @@ clic de souris au centre de l'élément ; le pointeur revient ensuite où il ét
 from __future__ import annotations
 
 import logging
+import os
 import re
 import threading
 import time
@@ -176,6 +177,25 @@ def click(element: Element, button: str = "left", double: bool = False) -> None:
         m.position = old
 
 
+def _click_own(hwnd: int, spoken: str, button: str, double: bool, t0: float) -> tuple[bool, str]:
+    """Fenêtres de Vocea (Tk) : UI Automation n'y voit aucun bouton, on les lit directement."""
+    from . import ui
+    elements = ui.own_elements(hwnd)
+    el, same = best_match(spoken, elements)
+    ms = (time.perf_counter() - t0) * 1000
+    if el is None:
+        log.info("Cliquer « %s » dans Vocea : introuvable parmi %d éléments (%.0f ms) : %s", spoken,
+                 len(elements), ms, ", ".join(sorted({e.name for e in elements})[:20]))
+        return False, f"« {spoken} » introuvable dans la fenêtre"
+    log.info("Cliquer « %s » dans Vocea -> %s « %s »%s (%.0f ms)", spoken, el.kind, el.name,
+             f", {same} de même nom : le premier" if same > 1 else "", ms)
+    if button == "left" and not double and callable(el.raw):
+        ui.invoke(el.raw)                  # comme un clic, sans bouger la souris
+    else:
+        click(el, button, double)
+    return True, f"{el.kind} « {el.name} »"
+
+
 def find_and_click(hwnd: int, spoken: str, button: str = "left", double: bool = False) -> tuple[bool, str]:
     """Renvoie (cliqué, message pour la vignette)."""
     from . import winapi
@@ -193,6 +213,8 @@ def find_and_click(hwnd: int, spoken: str, button: str = "left", double: bool = 
         log.info("Cliquer « %s » : fenêtre de sécurité Windows protégée (%s)", spoken, exe or "?")
         return False, "Fenêtre de sécurité Windows : regardez la caméra, ou cliquez avec Prunel"
     t0 = time.perf_counter()
+    if winapi.window_pid(hwnd) == os.getpid():
+        return _click_own(hwnd, spoken, button, double, t0)
     elements = list_elements(hwnd)
     el, same = best_match(spoken, elements)
     if el is None:

@@ -131,3 +131,45 @@ def test_introuvable_rien_tape(monkeypatch):
     monkeypatch.setattr(ecran, "find_and_click", lambda *a, **k: (False, "« imprimer » introuvable"))
     say("Cliquer imprimer.")
     assert typed == []                                   # jamais tapé comme du texte
+
+
+# ---------------------------------------------------------------- fenêtres de Vocea (Tk)
+def test_boutons_tk_lus_directement():
+    """UI Automation ne voit pas les boutons Tk : Vocea les lit lui-même (« cliquer enregistrer »)."""
+    import tkinter as tk
+    from tkinter import ttk
+    from vocea import ui
+    from vocea.ecran import best_match
+    root = tk.Tk()
+    try:
+        clics = []
+        ttk.Button(root, text="Enregistrer", command=lambda: clics.append("ok")).pack()
+        ttk.Button(root, text="Supprimer", state="disabled").pack()
+        nb = ttk.Notebook(root)
+        nb.add(ttk.Frame(nb), text="Commandes")
+        nb.add(ttk.Frame(nb), text="Aide-mémoire")
+        nb.pack()
+        root.update()
+        els = ui._collect_tk(root, 0)
+        noms = {e.name for e in els}
+        assert {"Enregistrer", "Commandes", "Aide-mémoire"} <= noms and "Supprimer" not in noms
+        el, _ = best_match("enregistrer", els)
+        el.raw()
+        assert clics == ["ok"]
+        el, _ = best_match("aide memoire", els)
+        el.raw()
+        assert nb.index("current") == 1
+    finally:
+        root.destroy()
+
+
+def test_ouvrir_par_initiales():
+    from vocea.lists import AppIndex
+    a = AppIndex.__new__(AppIndex)
+    import threading
+    a._lock = threading.Lock()
+    a.entries = [{"cle": "visual studio code", "nom": "Visual Studio Code"},
+                 {"cle": "keepassxc", "nom": "KeePassXC"}]
+    assert a.find("vs code")["nom"] == "Visual Studio Code"
+    assert a.find("vsc")["nom"] == "Visual Studio Code"
+    assert a.find("keepass")["nom"] == "KeePassXC"

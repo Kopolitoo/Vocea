@@ -124,7 +124,8 @@ class ActionRunner:
         inserted = ""
         if depth > 5:
             raise RuntimeError("Commandes imbriquées trop profondément")
-        for kind, val in normalize_steps(spec):
+        steps = normalize_steps(spec)
+        for i, (kind, val) in enumerate(steps):
             if kind in ("texte", "text"):
                 txt = str(val)
                 self.engine.insert(txt)
@@ -151,7 +152,10 @@ class ActionRunner:
             elif kind == "systeme":
                 self.engine.system_action(str(val))
             elif kind == "secret":
-                self.engine.type_secret(str(val))       # jamais compté dans « efface ça »
+                # Windows Hello attend en arrière-plan (Vocea reste à l'écoute : « cliquer OK »…) ;
+                # la suite de la commande s'exécute une fois le secret tapé.
+                self.engine.type_secret(str(val), after=[{k: v} for k, v in steps[i + 1:]])   # jamais compté dans « efface ça »
+                break
             else:
                 raise ValueError(f"Type d'action inconnu : {kind}")
         return inserted

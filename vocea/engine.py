@@ -228,10 +228,19 @@ class Engine:
         self.last_heard = f"ouvrir {entry['nom']}"
         self._show("commande", self.last_heard)
         try:
+            before, fg_before = set(winapi.main_windows()), winapi.foreground_window()
             self.apps.launch(entry)
         except Exception:
             log.exception("Lancement de %s", entry["nom"])
             self._beep(300, 250)
+        else:
+            def au_premier_plan():
+                try:
+                    if lists.front_new_window(before, fg_before) is None:
+                        log.info("« %s » : pas de nouvelle fenêtre à mettre au premier plan", entry["nom"])
+                except Exception:
+                    log.exception("Premier plan de %s", entry["nom"])
+            threading.Thread(target=au_premier_plan, name="premier-plan", daemon=True).start()
         self.reset_context()
         self._notify()
         return True
@@ -739,9 +748,11 @@ class Engine:
         self._notify()
         return ok
 
-    def type_secret(self, name: str) -> None:
+    def type_secret(self, name: str, after=None) -> None:
         """Tape un secret du coffre de Windows, après Windows Hello. Le secret n'est jamais
-        écrit dans le journal, la vignette, le presse-papiers ni l'historique de contexte."""
+        écrit dans le journal, la vignette, le presse-papiers ni l'historique de contexte.
+        Windows Hello attend dans un fil à part : Vocea reste à l'écoute pendant ce temps
+        (« cliquer OK », « cliquer annuler »). `after` : étapes à exécuter une fois le secret tapé."""
         from . import coffre
         hwnd = winapi.foreground_window()          # la fenêtre où vous étiez en disant la commande
         if self.recorder.active:
@@ -755,23 +766,36 @@ class Engine:
             self._show("ignore", f"Secret « {name} » introuvable : enregistrez-le dans l'éditeur des commandes")
             return
         self._show("etat", f"Windows Hello : regardez la caméra pour taper « {name} »")
-        ok, why = coffre.verify(f"Vocea : taper le secret « {name} »")
-        if not ok:
-            log.info("Secret « %s » non tapé : Windows Hello %s", name, why)
-            self._sound("erreur")
-            self._show("ignore", f"Secret non tapé ({why})")
-            return
-        value = coffre.read(name) or ""
-        try:
-            if hwnd:
-                winapi.activate(hwnd)
-                time.sleep(0.15)
-            winapi.type_unicode(value)               # frappe directe : jamais par le presse-papiers
-        finally:
-            value = ""
-        self.reset_context()                         # rien du secret ne reste dans le contexte
-        log.info("Secret « %s » tapé", name)
-        self._show("commande", f"Secret « {name} » tapé")
+
+        def suite():
+            try:
+                ok, why = coffre.verify(f"Vocea : taper le secret « {name} »")
+                if not ok:
+                    log.info("Secret « %s » non tapé : Windows Hello %s", name, why)
+                    self._sound("erreur")
+                    self._show("ignore", f"Secret non tapé ({why})")
+                    return
+                value = coffre.read(name) or ""
+                try:
+                    if hwnd:
+                        winapi.activate(hwnd)
+                        time.sleep(0.15)
+                    winapi.type_unicode(value)       # frappe directe : jamais par le presse-papiers
+                finally:
+                    value = ""
+                self.reset_context()                 # rien du secret ne reste dans le contexte
+                log.info("Secret « %s » tapé", name)
+                self._show("commande", f"Secret « {name} » tapé")
+                if after:
+                    self.runner.run(after)
+                    self.reset_context()
+            except Exception:
+                log.exception("Secret « %s »", name)
+                self._sound("erreur")
+            finally:
+                self._notify()
+
+        threading.Thread(target=suite, name="secret", daemon=True).start()
 
     def power_action(self, name: str) -> None:
         """Arrêt / redémarrage de Windows (délai de 10 s, annulable par « annule l'arrêt »)."""

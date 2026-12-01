@@ -389,6 +389,33 @@ def list_windows() -> list[dict]:
     return out
 
 
+user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
+user32.GetWindow.restype = wintypes.HWND
+user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
+user32.AllowSetForegroundWindow.argtypes = (wintypes.DWORD,)
+
+
+def main_windows() -> list[int]:
+    """Fenêtres principales (visibles, avec un titre, sans propriétaire, pas des palettes),
+    de la plus en avant à la plus en arrière."""
+    out: list[int] = []
+
+    def cb(hwnd, _):
+        if (user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4)       # GW_OWNER
+                and not user32.GetWindowLongW(hwnd, -20) & 0x80                 # WS_EX_TOOLWINDOW
+                and window_title(hwnd)):
+            out.append(hwnd)
+        return True
+
+    user32.EnumWindows(_ENUMPROC(cb), 0)
+    return out
+
+
+def allow_foreground_any() -> None:
+    """Autorise le programme qu'on va lancer à se mettre lui-même au premier plan."""
+    user32.AllowSetForegroundWindow(0xFFFFFFFF)  # ASFW_ANY
+
+
 user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
 user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
 user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
