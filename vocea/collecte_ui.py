@@ -29,6 +29,7 @@ def _styles(top) -> None:
     st.configure("Big.TButton", font=("Segoe UI", 15), padding=(int(26 * s), int(16 * s)))
     st.configure("BigAccent.TButton", font=("Segoe UI", 15, "bold"), padding=(int(26 * s), int(16 * s)),
                  background=c["accent"], foreground=c["accent_fg"], bordercolor=c["accent"])
+    st.configure("Mid.TButton", font=("Segoe UI", 13), padding=(int(16 * s), int(12 * s)))
     st.map("BigAccent.TButton", background=[("pressed", c["accent"]), ("active", c["accent_hover"])])
 
 
@@ -174,7 +175,7 @@ def _build_recorder(master, engine: "Engine", phrases: list[str]) -> None:
     s = ui.scale()
     reps = int(engine.cfg.section("collecte").get("repetitions", 5))
     q: "queue.Queue[tuple]" = queue.Queue()
-    state = {"session": None, "listening": False, "open": True}
+    state = {"session": None, "listening": False, "open": True, "reps": max(1, reps)}
 
     top = tk.Toplevel(master)
     ui.prepare(top)
@@ -183,8 +184,17 @@ def _build_recorder(master, engine: "Engine", phrases: list[str]) -> None:
     top.attributes("-topmost", True)
     frame = ttk.Frame(top, padding=int(20 * s))
     frame.pack(fill="both", expand=True)
-    ttk.Label(frame, text=f"Phrases à enregistrer (une par ligne). Chacune sera dite {reps} fois :",
-              font=("Segoe UI", 13)).pack(anchor="w")
+    head = ttk.Frame(frame)
+    head.pack(fill="x")
+    ttk.Label(head, text="Phrases à enregistrer (une par ligne). Chacune dite", font=("Segoe UI", 13)).pack(
+        side="left")
+    reps_var = tk.StringVar(top, value=str(state["reps"]))
+    ttk.Button(head, text="−", width=3, style="Big.TButton", command=lambda: set_reps(-1)).pack(
+        side="left", padx=(int(8 * s), 0))
+    ttk.Label(head, textvariable=reps_var, font=("Segoe UI", 16, "bold"), width=3, anchor="center").pack(
+        side="left")
+    ttk.Button(head, text="+", width=3, style="Big.TButton", command=lambda: set_reps(1)).pack(side="left")
+    ttk.Label(head, text="fois", font=("Segoe UI", 13)).pack(side="left", padx=(int(6 * s), 0))
     box = ttk.Frame(frame)
     box.pack(fill="both", expand=True, pady=(int(4 * s), int(8 * s)))
     text = tk.Text(box, height=7, width=56, wrap="word", **{**ui.text_options(), "font": ("Segoe UI", 13)})
@@ -213,8 +223,14 @@ def _build_recorder(master, engine: "Engine", phrases: list[str]) -> None:
     ttk.Button(row, text="Fermer", style="Big.TButton", command=lambda: close()).pack(side="right")
     row2 = ttk.Frame(frame)
     row2.pack(fill="x", pady=(int(10 * s), 0))
-    ttk.Button(row2, text="Mes mots et commandes difficiles", style="Big.TButton",
-               command=lambda: suggest()).pack(side="left")
+    ttk.Label(row2, text="Ajouter à la liste :", font=("Segoe UI", 13)).grid(row=0, column=0, columnspan=4,
+                                                                         sticky="w")
+    themes = [("Mes mots et commandes difficiles", lambda: collecte.suggested_phrases(engine))]
+    themes += [(nom, (lambda l=liste: l)) for nom, liste in collecte.COMMANDES_DE_BASE.items()]
+    themes += [("Commandes de Vocea", lambda: collecte.vocea_commands(engine.cfg))]
+    for i, (nom, source) in enumerate(themes):
+        ttk.Button(row2, text=nom, style="Mid.TButton", command=lambda n=nom, f=source: suggest(n, f())).grid(
+            row=1 + i // 4, column=i % 4, sticky="we", padx=(0, int(8 * s)), pady=(int(6 * s), 0))
     total = tk.StringVar(top, value="")
     ttk.Label(frame, textvariable=total, style="Muted.TLabel", font=("Segoe UI", 11)).pack(
         anchor="w", pady=(int(10 * s), 0))
@@ -258,7 +274,7 @@ def _build_recorder(master, engine: "Engine", phrases: list[str]) -> None:
             if not wanted:
                 status.set("Écrivez d'abord au moins une phrase (une par ligne).")
                 return
-            sess = state["session"] = collecte.PhraseSession(wanted, reps)
+            sess = state["session"] = collecte.PhraseSession(wanted, state["reps"])
         engine.start_learning(lambda audio, heard: q.put((audio, heard)))
         state["listening"] = True
         start_btn.config(text="Arrêter")
@@ -277,14 +293,22 @@ def _build_recorder(master, engine: "Engine", phrases: list[str]) -> None:
                 stop()
             show()
 
-    def suggest():
-        found = collecte.suggested_phrases(engine)
+    def suggest(nom: str, found: list[str]):
         have = collecte.parse_phrases(text.get("1.0", "end"))
         new = [p for p in found if p not in have]
         if new:
             text.insert("end", ("\n" if have else "") + "\n".join(new))
-        status.set(f"{len(new)} phrase(s) ajoutée(s). Retirez celles que vous ne voulez pas enregistrer."
-                   if new else "Aucune autre suggestion.")
+            text.see("end")
+        status.set(f"{nom} : {len(new)} phrase(s) ajoutée(s). Retirez celles que vous ne voulez pas enregistrer."
+                   if new else f"{nom} : déjà dans la liste.")
+
+    def set_reps(delta: int):
+        state["reps"] = min(20, max(1, state["reps"] + delta))
+        reps_var.set(str(state["reps"]))
+        sess = state["session"]
+        if sess is not None and not sess.done:
+            sess.repetitions = max(state["reps"], sess.count + 1)
+            show()
 
     def poll():
         try:

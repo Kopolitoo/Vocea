@@ -75,7 +75,7 @@ Vocea écoute.
   « tape contrôle majuscule t », « alt F4 ».
 - **Taper un symbole, une lettre, un chiffre** : « tape moins » (-), « tape underscore » (_), « tape arobase »,
   « tape parenthèse ouvrante », « tape B », « tape majuscule b », « tape e accent aigu »,
-  « tape sept ».
+  « tape sept », « taper un » (le chiffre 1, comme « taper 1 »).
 - **Cliquer par son nom** : « cliquer valider », « clique sur le bouton Annuler », « clic droit
   sur Fichier », « double clic sur Documents ». Vocea lit les noms des boutons, menus, liens,
   onglets… de la fenêtre active et des menus ouverts (UI Automation de Windows, comme les
@@ -237,10 +237,14 @@ jour, avec un `index.jsonl` (`ecrit` = bon texte, `entendu` = ce que Whisper ava
   **« valider »** ou le gros bouton *Valider*. *Réécouter* rejoue le son ;
   « annuler » ferme sans rien garder.
 - **« enregistrer des phrases »** : écrivez des expressions ou des commandes (une
-  par ligne), ou cliquez sur *Mes mots et commandes difficiles* (commandes aux
-  mots inconnus de Vosk, mots prioritaires du vocabulaire). *Commencer*, puis
-  dites chaque phrase 5 fois avec une pause. À la voix : « passer »,
-  « refaire » (efface la dernière prise), « arrête l'enregistrement ».
+  par ligne), ou ajoutez-en d'un clic : *Mes mots et commandes difficiles*
+  (commandes aux mots inconnus de Vosk, mots prioritaires du vocabulaire),
+  *Alphabet* (« taper alpha »… « taper zoulou »), *Lettres* (« taper a », « taper b »…), *Touches*, *Symboles*,
+  *Combinaisons* (« contrôle s », « alt F4 »), *Chiffres et accents*,
+  *Ponctuation*, *Commandes de Vocea* (« efface ça », « au repos »…). Réglez le
+  nombre de répétitions avec − et + (5 par défaut), *Commencer*, puis dites
+  chaque phrase avec une pause. À la voix : « passer », « refaire » (efface la
+  dernière prise), « arrête l'enregistrement ».
 
 Menu de l'icône → **Votre voix** : ces deux fenêtres, le total enregistré
 (collecte, prononciations et lectures guidées) et le dossier des enregistrements.
