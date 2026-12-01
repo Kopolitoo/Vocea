@@ -85,6 +85,7 @@ LETTER_NAMES = {"a": "a", "be": "b", "ce": "c", "de": "d", "e": "e", "effe": "f"
                 "double ve": "w", "ixe": "x", "iks": "x", "i grec": "y", "zede": "z"}
 for _c in "abcdefghijklmnopqrstuvwxyz":
     LETTER_NAMES.setdefault(_c, _c)
+LETTER_NAMES["grec"] = "y"        # Vosk perd souvent le « i » de « i grec » (« tape maj grec »)
 # Alphabet d'épellation (international, un peu personnalisé) : « tape alpha » -> a,
 # « tape majuscule bravo » -> B, « tape alpha bravo charlie » -> abc. Sans accents (voir canon()).
 SPELLING_ALPHABET = {
@@ -140,11 +141,33 @@ def _just_one(tokens: list[str]) -> bool:
     return bool(tokens) and (tokens[0] in ("un", "une") or tokens[0] in LETTER_NAMES)         and _count(tokens)[0] == tokens[:1]
 
 
+# « taper l » dit vite : Whisper écrit un sigle, « TPL », « KPD », « TAPX », « TPMJD » (maj d),
+# « Tapeka » (k). La lettre voulue est à la fin. Mesuré sur 145 lettres enregistrées.
+_SIGLE = re.compile(r"^[tk]a?pe?(mj|maj)?([a-z]|ka|ku|cu)$")
+
+
+def _sigle(tokens: list[str]) -> list[dict] | None:
+    """Un seul mot, sigle de « taper <lettre> » -> la lettre ; sinon None.
+    Prix à payer : « TPE » ou « KPI » dits seuls tapent « e » ou « i »."""
+    if len(tokens) != 1 or tokens[0] in TAPE_TRIGGERS:
+        return None
+    m = _SIGLE.match(tokens[0])
+    if not m:
+        return None
+    c = LETTER_NAMES.get(m.group(2))
+    if not c:
+        return None
+    return [{"texte": c.upper() if m.group(1) else c}]
+
+
 def parse_key(text: str) -> list[dict] | None:
     """Phrase « taper … » -> actions Vocea, ou None si ce n'en est pas une."""
     tokens = canon(text).split()
     if not tokens:
         return None
+    sigle = _sigle(tokens)
+    if sigle:
+        return sigle
     i = 0
     if tokens[0] in TAPE_TRIGGERS:
         i = 1
@@ -203,6 +226,8 @@ def vosk_phrases() -> dict[str, list[dict]]:
             if not key[0].isdigit() and not re.search(r"\d", key):
                 out[f"{trig} {key}"] = parse_key(f"{trig} {key}")
         for sym in SYMBOLS:
+            if sym == "accent circonflexe":   # Vosk l'entendait à la place de « e accent circonflexe »
+                continue                       # (« ^ » : « taper chapeau »)
             out[f"{trig} {sym}"] = parse_key(f"{trig} {sym}")
             out[f"{trig} un {sym}"] = parse_key(f"{trig} un {sym}")
         # lettres simples (« taper bé ») et chiffres (« taper un ») : sans eux, Vosk n'entendait
@@ -214,6 +239,8 @@ def vosk_phrases() -> dict[str, list[dict]]:
             out[f"{trig} maj {c}"] = parse_key(f"{trig} maj {c}")
         for d in ("zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf"):
             out[f"{trig} {d}"] = parse_key(f"{trig} {d}")
+        for acc in ACCENTED:                  # « taper e accent circonflexe », « taper c cédille »
+            out[f"{trig} {acc}"] = parse_key(f"{trig} {acc}")
         for word in SPELLING_ALPHABET:            # une lettre épelée : rapide par Vosk
             out[f"{trig} {word}"] = parse_key(f"{trig} {word}")
             out[f"{trig} maj {word}"] = parse_key(f"{trig} maj {word}")
