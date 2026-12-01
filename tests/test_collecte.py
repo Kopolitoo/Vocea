@@ -395,3 +395,23 @@ def test_commandes_de_base_a_l_infinitif():
     assert not any(p.startswith("tape ") and p != "tape entrée" for p in toutes)
     assert "taper retour" in toutes and "taper suppression" in toutes and "taper plus" in toutes
     assert "taper un" in toutes and not any("trait" in p or "suppr " in p + " " for p in toutes)
+
+
+def test_refaire_puis_meme_nom_de_fichier(collecte_temporaire, monkeypatch):
+    """Prise supprimée puis nouvelle prise dans la même milliseconde : même nom de fichier.
+    L'ancienne ligne d'index ne doit pas la faire compter deux fois (échec vu sur GitHub)."""
+    import datetime as dt
+
+    class Fige(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return dt.datetime(2026, 12, 1, 21, 0, 0, 123000)
+
+    monkeypatch.setattr(collecte, "datetime", Fige)
+    a = collecte.save_sample(son(0.1), "un", "un", "enregistrements")
+    b = collecte.save_sample(son(0.1), "un", "hum", "enregistrements")
+    assert a.name != b.name
+    collecte.remove_sample(b)
+    c = collecte.save_sample(son(0.1), "un", "Un.", "enregistrements")
+    assert c.name == b.name                                   # le nom est réutilisé
+    assert exemples(collecte_temporaire) == [("un", "un", "enregistrements"), ("un", "Un.", "enregistrements")]
