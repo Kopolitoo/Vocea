@@ -205,6 +205,13 @@ def vosk_phrases() -> dict[str, list[dict]]:
         for sym in SYMBOLS:
             out[f"{trig} {sym}"] = parse_key(f"{trig} {sym}")
             out[f"{trig} un {sym}"] = parse_key(f"{trig} un {sym}")
+        # lettres simples (« taper bé ») et chiffres (« taper un ») : sans eux, Vosk n'entendait
+        # que « tape » et Whisper écrivait « top bn », « top eo »… (journal du 01/12/2026)
+        # (sans « majuscule b » : 26 phrases de plus faisaient passer « virgule » sous le seuil)
+        for c in "abcdefghijklmnopqrstuvwxyz":
+            out[f"{trig} {c}"] = parse_key(f"{trig} {c}")
+        for d in ("zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf"):
+            out[f"{trig} {d}"] = parse_key(f"{trig} {d}")
         for word in SPELLING_ALPHABET:            # une lettre épelée : rapide par Vosk
             out[f"{trig} {word}"] = parse_key(f"{trig} {word}")
             out[f"{trig} majuscule {word}"] = parse_key(f"{trig} majuscule {word}")

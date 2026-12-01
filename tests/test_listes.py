@@ -209,3 +209,13 @@ def test_taper_un_est_le_chiffre_1():
     assert parse_key("taper une étoile") == [{"texte": "*"}]
     assert parse_key("taper l") == [{"texte": "l"}]                  # la lettre, pas « l' »
     assert parse_key("taper majuscule l") == [{"texte": "L"}]
+
+
+def test_vosk_connait_lettres_simples_et_chiffres():
+    """« taper bé », « taper un » : sans eux dans la grammaire, Vosk n'entendait que « tape »
+    et Whisper écrivait « top bn », « top eo »…"""
+    from vocea.lists import vosk_phrases
+    v = vosk_phrases()
+    assert v["taper b"] == [{"texte": "b"}] and v["tape l"] == [{"texte": "l"}]
+    assert v["taper un"] == [{"texte": "1"}] and v["tape zéro"] == [{"texte": "0"}]
+    assert all(v[k] for k in v)
