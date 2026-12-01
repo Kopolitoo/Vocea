@@ -84,13 +84,14 @@ Vocea écoute.
   « annuler » pour les retirer. Elles disparaissent aussi après 30 s ou à la commande suivante.
   Dans les fenêtres de Vocea (éditeur, aide-mémoire…), invisibles pour UI Automation, Vocea lit
   lui-même ses boutons, cases et onglets : « cliquer enregistrer », « cliquer aide-mémoire ».
-- **Windows Hello et contrôle de compte** (« cliquer OK », « cliquer oui », « cliquer non ») :
-  Windows cache ces fenêtres et refuse
+- **Windows Hello, contrôle de compte et programmes administrateur** (« cliquer OK », « cliquer
+  oui », « cliquer suivant » dans un installateur) : Windows cache ces fenêtres et refuse
   les clics simulés. Il faut l'**assistant d'accessibilité** `VoceaAcces.exe` (statut
   « UIAccess », comme Dragon ou le Narrateur) : `outils\acces\installer.ps1` le compile, le signe
   avec un certificat créé sur ce PC (clé privée supprimée ensuite), l'installe dans
-  `C:\Program Files\Vocea` (droits administrateur). Il n'agit que dans Windows Hello et la
-  question du contrôle de compte, et n'obéit qu'aux programmes du dossier de Vocea ; journal :
+  `C:\Program Files\Vocea` (droits administrateur). Il n'agit que dans Windows Hello, la
+  question du contrôle de compte et les fenêtres des programmes lancés en administrateur (jamais
+  l'écran de connexion), et n'obéit qu'aux programmes du dossier de Vocea ; journal :
   `%LOCALAPPDATA%\Vocea\acces.log`. Retirer : `outils\acces\desinstaller_admin.ps1` en
   administrateur. Contrôle de compte : choisir le niveau « ne pas estomper mon Bureau » ; sur
   le bureau sécurisé (écran assombri), aucun logiciel ne peut cliquer. Ses boutons restent

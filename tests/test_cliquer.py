@@ -236,3 +236,19 @@ def test_un_seul_element_pas_de_pastilles(monkeypatch):
     monkeypatch.setattr(ecran, "click", lambda el, b="left", d=False: clicked.append(el.name))
     ok, _ = ecran.find_and_click(42, "annuler", choose=lambda *a: shown.append(a))
     assert ok and clicked == ["Annuler"] and shown == []
+
+
+def test_fenetre_administrateur_via_l_assistant(monkeypatch):
+    """Installateur lancé en administrateur : Vocea n'y lit rien, l'assistant clique « Suivant »."""
+    from vocea import acces, winapi
+    monkeypatch.setattr(ecran, "list_elements", lambda h, limit=400: [])
+    monkeypatch.setattr(ecran.time, "sleep", lambda s: None)
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "prunel_setup.exe")
+    monkeypatch.setattr(winapi, "window_pid", lambda h: -1)
+    calls = []
+    monkeypatch.setattr(acces, "available", lambda: True)
+    monkeypatch.setattr(acces, "click", lambda name, timeout_ms=8000: calls.append(name) or (True, "cliqué"))
+    ok, msg = ecran.find_and_click(42, "suivant")
+    assert ok and calls == ["suivant"]
+    monkeypatch.setattr(acces, "click", lambda name, timeout_ms=8000: (False, "bouton introuvable"))
+    assert not ecran.find_and_click(42, "suivant")[0]

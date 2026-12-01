@@ -258,6 +258,18 @@ def find_and_click(hwnd: int, spoken: str, button: str = "left", double: bool = 
         time.sleep(0.3)
         elements = list_elements(hwnd)
     ms = (time.perf_counter() - t0) * 1000
+    if not elements:
+        # fenêtre illisible : souvent un programme lancé en administrateur (installateur), que
+        # Windows interdit à Vocea de lire. L'assistant d'accessibilité, lui, y a accès.
+        from . import acces
+        if acces.available():
+            ok, why = acces.click(spoken)
+            log.info("Cliquer « %s » dans %s (fenêtre illisible, assistant d'accessibilité) : %s",
+                     spoken, exe or "?", why)
+            if ok:
+                return True, f"bouton « {spoken} » (programme administrateur)"
+            if "introuvable" in why:
+                return False, f"« {spoken} » introuvable dans la fenêtre"
     if not tied(spoken, elements):
         names = sorted({e.name for e in elements if e.control_type in (50000, 50011, 50031)})[:15]
         log.info("Cliquer « %s » : introuvable parmi %d éléments (%.0f ms). Boutons et menus : %s",
