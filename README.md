@@ -271,7 +271,10 @@ plus garder les corrections, `delai_correction_s`, `repetitions`).
 
 Menu de l'icône → **Lecture guidée (test de reconnaissance)…**. Une fenêtre
 affiche une à une des phrases pièges (`config/lecture.txt`, modifiable) :
-lisez-les naturellement, Vocea passe à la suivante tout seul après un silence,
+lisez-les naturellement. Avant chaque phrase, un décompte (« Attendez… 3, 2, 1 », puis
+« À vous ! » en vert) laisse le temps de respirer et dit quand parler : ce qui est dit
+pendant le décompte est ignoré. Sa durée se règle avec − et + dans la fenêtre (3 s par
+défaut, `lecture: decompte_s` dans `reglages.yaml`). Vocea passe à la suivante tout seul après un silence,
 quand la phrase a été entendue. Une pause au milieu d'une phrase ne fait pas passer
 à la suivante : Vocea attend la suite (jusqu'à 20 s). Si vous commencez la phrase
 suivante sans finir, il s'en aperçoit et range chaque morceau à sa place. Un bruit

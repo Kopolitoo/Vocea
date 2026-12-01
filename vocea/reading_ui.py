@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import queue
 import re
 import subprocess
@@ -31,10 +32,12 @@ END_SILENCE_S = 1.2        # silence après la phrase entendue en entier avant d
 LONG_SILENCE_S = 20.0
 COMPLETE_COVERAGE = 0.6    # part des mots de la phrase retrouvés dans ce qui a été compris
 COMPLETE_LENGTH = 0.9      # ou autant de mots compris (voix difficile : mots mal reconnus)
+MIN_COVERAGE_LENGTH = 0.3  # le critère « autant de mots » demande au moins ça de mots justes
 FULL_COVERAGE = 0.9        # presque tout entendu : fini même si le dernier mot est mal reconnu
 # L'essentiel entendu mais pas la fin : pause à une virgule ? On attend un peu plus. Le 01/12,
 # « … une colonne » puis une pause : « et vous enregistrez » était parti dans la phrase suivante.
 MID_SILENCE_S = 4.0
+COUNTDOWN_S = 3            # pause avant chaque phrase (reglages.yaml : lecture → decompte_s)
 
 # Commandes vocales pendant la lecture (rien d'autre n'est exécuté). Reconnues dans une phrase
 # courte qui contient le mot clé : Whisper écrit « On va recommencer la phrase », « A recommencer
@@ -82,6 +85,23 @@ def _words(s: str) -> list[str]:
     return re.findall(r"[\w'%€-]+", s)
 
 
+def reached(expected: list[str], heard: list[str]) -> int:
+    """Jusqu'où dans la phrase attendue ce qui a été compris est arrivé (nombre de mots), en comparant
+    les deux textes dans l'ordre. À égalité, le plus loin. Un mot répété (« ouvrez les guillemets…
+    fermez les guillemets ») ne fait plus croire que la fin a été lue (lecture du 01/12/2026, 20 h 48)."""
+    n, m = len(expected), len(heard)
+    prev = list(range(m + 1))                 # distance entre expected[:0] et heard[:j]
+    best_i, best_d = 0, prev[m]
+    for i in range(1, n + 1):
+        cur = [i] + [0] * m
+        for j in range(1, m + 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (expected[i - 1] != heard[j - 1]))
+        prev = cur
+        if cur[m] <= best_d:
+            best_i, best_d = i, cur[m]
+    return best_i
+
+
 def coverage(heard: str, expected: str) -> float:
     """Part des mots attendus retrouvés dans le texte compris (dans n'importe quel ordre)."""
     exp, got = Counter(_words(expected)), Counter(_words(heard))
@@ -95,12 +115,21 @@ class ReadingTracker:
     `save(index, segments, textes)` enregistre une phrase. Une pause au milieu d'une phrase ne fait
     plus avancer : on attend la suite, sauf si ce qui est dit est déjà la phrase suivante."""
 
-    def __init__(self, corpus: list[dict], save, clock=time.time, unsave=None) -> None:
+    def __init__(self, corpus: list[dict], save, clock=time.time, unsave=None, countdown_s: float = 0.0) -> None:
         self.corpus, self.save, self.clock = corpus, save, clock
         self.unsave = unsave or (lambda i: None)
+        self.countdown_s = countdown_s      # pause avant chaque phrase : respirer, savoir quand parler
         self.i = 0
         self.saved_idx: set[int] = set()
         self.reset()
+        self.start_countdown()
+
+    def start_countdown(self) -> None:
+        self.ready_at = self.clock() + self.countdown_s
+
+    def countdown_left(self) -> float:
+        """Secondes avant de pouvoir parler (0 : à vous)."""
+        return max(0.0, self.ready_at - self.clock())
 
     @property
     def saved(self) -> int:
@@ -124,19 +153,18 @@ class ReadingTracker:
         self.last = 0.0
 
     def _end_heard(self) -> bool:
-        """Le dernier mot de la phrase est-il parmi les derniers mots compris (même approché) ?"""
-        from difflib import SequenceMatcher
-        exp, got = _words(self.expected), _words(self.heard)
-        if not exp:
-            return True
-        last = exp[-1]
-        return any(SequenceMatcher(None, last, w).ratio() >= 0.75 for w in got[-3:])
+        """Ce qui a été compris arrive-t-il jusqu'à la fin de la phrase (mots dans l'ordre) ?"""
+        exp = _words(self.expected)
+        return not exp or reached(exp, _words(self.heard)) >= len(exp)
 
     def mostly(self) -> bool:
         """L'essentiel de la phrase a été entendu."""
         heard, exp = self.heard, self.expected
-        return (coverage(heard, exp) >= COMPLETE_COVERAGE
-                or len(_words(heard)) >= COMPLETE_LENGTH * max(len(_words(exp)), 1))
+        cov = coverage(heard, exp)
+        # assez de mots compris, mais seulement si une partie au moins correspond : sinon
+        # « D'accord, fermez les guillemets » passait pour « C'est incroyable point d'exclamation »
+        return cov >= COMPLETE_COVERAGE or (cov >= MIN_COVERAGE_LENGTH
+                                            and len(_words(heard)) >= COMPLETE_LENGTH * max(len(_words(exp)), 1))
 
     def complete(self) -> bool:
         """Phrase finie : presque tout entendu, ou l'essentiel et sa fin."""
@@ -162,6 +190,7 @@ class ReadingTracker:
             self.saved_idx.add(self.i)
         self.i += 1
         self.reset()
+        self.start_countdown()
         return "fini" if self.done else "suivante"
 
     def previous(self) -> str:
@@ -174,11 +203,12 @@ class ReadingTracker:
                 self.unsave(self.i)
                 self.saved_idx.discard(self.i)
         self.reset()
+        self.start_countdown()
         return "precedente"
 
     def add(self, audio, text: str) -> str:
         """Une prise de parole. Renvoie : « suivante », « recommencer », « precedente », « terminer »
-        (dits à la voix), « bruit » (ignoré),
+        (dits à la voix), « bruit » ou « attente » (ignoré : bruit, ou dit pendant le décompte),
         « suite_detectee » (la phrase suivante a commencé), « ajoute » ou « fini »."""
         if self.done:
             return "fini"
@@ -187,11 +217,15 @@ class ReadingTracker:
             return self.next()
         if action == "recommencer":
             self.reset()
+            self.start_countdown()
             return action
         if action == "precedente":
             return self.previous()
         if action:
             return action
+        if self.countdown_left() > 0:
+            log.info("Lecture : « %s » ignoré (décompte en cours)", text)
+            return "attente"
         if is_noise(text, self.expected):
             log.info("Lecture : « %s » ignoré (bruit)", text)
             return "bruit"
@@ -295,7 +329,9 @@ def _build(master, engine: "Engine") -> None:
                     if l and json.loads(l).get("n") != i + 1]
             path.write_text("".join(l + "\n" for l in keep), encoding="utf-8")
 
-    tracker = ReadingTracker(corpus, save, unsave=unsave)
+    cfg = getattr(engine, "cfg", None)
+    countdown = float((cfg.section("lecture") if cfg else {}).get("decompte_s", COUNTDOWN_S))
+    tracker = ReadingTracker(corpus, save, unsave=unsave, countdown_s=countdown)
 
     s = ui.scale()
     root = tk.Toplevel(master)
@@ -305,6 +341,8 @@ def _build(master, engine: "Engine") -> None:
     root.geometry("+80+80")
     st_ = ttk.Style(root)
     st_.configure("Big.TButton", font=("Segoe UI", 15), padding=(int(22 * s), int(14 * s)))
+    st_.configure("Wait.TLabel", font=("Segoe UI", 26, "bold"), foreground="#d97706")
+    st_.configure("Go.TLabel", font=("Segoe UI", 26, "bold"), foreground="#16a34a")
     pad = {"padx": 16, "pady": 6}
 
     progress = tk.StringVar(root)
@@ -312,8 +350,19 @@ def _build(master, engine: "Engine") -> None:
     sentence = tk.StringVar(root)
     ttk.Label(root, textvariable=sentence, font=("Segoe UI", 20), wraplength=1400, justify="left",
               anchor="w").grid(row=1, column=0, sticky="we", padx=16, pady=14)
+    cue_row = ttk.Frame(root)
+    cue_row.grid(row=2, column=0, sticky="we", padx=16, pady=(0, 4))
+    cue = tk.StringVar(root)
+    cue_label = ttk.Label(cue_row, textvariable=cue, style="Wait.TLabel", width=16)
+    cue_label.pack(side="left")
+    ttk.Label(cue_row, text="Pause avant chaque phrase :").pack(side="left", padx=(24, 6))
+    ttk.Button(cue_row, text="−", width=3, style="Big.TButton", command=lambda: set_countdown(-1)).pack(side="left")
+    countdown_var = tk.StringVar(root, value=f"{tracker.countdown_s:g} s")
+    ttk.Label(cue_row, textvariable=countdown_var, font=("Segoe UI", 15, "bold"), width=5,
+              anchor="center").pack(side="left")
+    ttk.Button(cue_row, text="+", width=3, style="Big.TButton", command=lambda: set_countdown(1)).pack(side="left")
     status = tk.StringVar(root)
-    ttk.Label(root, textvariable=status, font=("Segoe UI", 12, "bold")).grid(row=2, column=0, sticky="w", **pad)
+    ttk.Label(root, textvariable=status, font=("Segoe UI", 12, "bold")).grid(row=6, column=0, sticky="w", **pad)
     heard = tk.StringVar(root)
     ttk.Label(root, textvariable=heard, wraplength=1400).grid(row=3, column=0, sticky="w", **pad)
     bar = ttk.Frame(root)
@@ -328,6 +377,26 @@ def _build(master, engine: "Engine") -> None:
     ttk.Label(root, style="Muted.TLabel", text="À la voix : « suivante », « recommence », « retour » "
               "(phrase précédente), « terminer la lecture ». Une pause au milieu d'une phrase ne fait pas "
               "passer à la suivante.").grid(row=5, column=0, sticky="w", **pad)
+
+    def show_cue():
+        left = tracker.countdown_left()
+        if st["paused"] or tracker.done:
+            cue.set("")
+        elif left > 0:
+            cue.set(f"Attendez… {math.ceil(left)}")
+            cue_label.configure(style="Wait.TLabel")
+        else:
+            cue.set("À vous !")
+            cue_label.configure(style="Go.TLabel")
+
+    def set_countdown(delta: int):
+        tracker.countdown_s = min(10.0, max(0.0, tracker.countdown_s + delta))
+        countdown_var.set(f"{tracker.countdown_s:g} s")
+        try:
+            from .config import set_setting
+            set_setting("lecture", "decompte_s", int(tracker.countdown_s))
+        except Exception:
+            log.exception("Réglage du décompte non enregistré")
 
     def show():
         if tracker.done:
@@ -362,6 +431,8 @@ def _build(master, engine: "Engine") -> None:
                     status.set("On recommence la phrase")
                 elif res == "bruit":
                     status.set("Bruit ignoré")
+                elif res == "attente":
+                    status.set("Ignoré : attendez la fin du décompte")
                 elif res == "suite_detectee":
                     status.set("Phrase précédente enregistrée ✓ (vous étiez déjà à la suivante)")
         except queue.Empty:
@@ -375,6 +446,7 @@ def _build(master, engine: "Engine") -> None:
             status.set("Enregistré ✓")
         elif res == "continuez":
             status.set("Continuez… (ou « phrase suivante »)")
+        show_cue()
         if st["open"]:
             root.after(100, poll)
 

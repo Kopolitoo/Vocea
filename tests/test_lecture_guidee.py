@@ -118,9 +118,13 @@ def test_fenetre(tk_root, tmp_path, monkeypatch):
     monkeypatch.setattr(reading_ui, "SESSIONS_DIR", tmp_path / "lecture")
     monkeypatch.setattr(reading_ui, "run_analysis", lambda d: None)
 
+    from types import SimpleNamespace
+    monkeypatch.setattr("vocea.config.set_setting", lambda *a: None)
+
     class Moteur:
         audio = None
         learning = None
+        cfg = SimpleNamespace(section=lambda name: {"decompte_s": 0})
 
         def start_learning(self, cb):
             self.learning = cb
@@ -230,3 +234,96 @@ def test_essentiel_sans_la_fin_passe_apres_4_s():
     tr.add("a", "Il est parti et elle est restée")
     res = attendre(tr, h, 4.5)
     assert "continuez" in res and "enregistre" in res
+
+
+def test_mot_repete_ne_fait_pas_croire_a_la_fin():
+    """« Il a dit… ouvrez les guillemets » : la phrase finit aussi par « guillemets » (01/12, 20 h 48)."""
+    corpus = [{"lire": "Il a dit ouvrez les guillemets d'accord fermez les guillemets", "attendu": ""},
+              {"lire": "C'est incroyable point d'exclamation", "attendu": ""}]
+    h = Horloge()
+    saved = []
+    tr = ReadingTracker(corpus, lambda i, segs, texts: saved.append((i, list(texts))), clock=h)
+    tr.add("a", "Il a dit...")
+    tr.add("b", "Ouvrez les guillemets.")
+    assert "enregistre" not in attendre(tr, h, 3)
+    tr.add("c", "D'accord.")
+    tr.add("d", "Fermez les guillemets.")
+    assert "enregistre" in attendre(tr, h, 1.5)
+    assert len(saved[0][1]) == 4
+
+
+def test_autant_de_mots_mais_aucun_juste_ne_suffit_pas():
+    corpus = [{"lire": "C'est incroyable point d'exclamation", "attendu": ""}, CORPUS[0]]
+    h = Horloge()
+    tr = ReadingTracker(corpus, lambda *a: None, clock=h)
+    tr.add("a", "D'accord, fermez les guillemets.")
+    assert "enregistre" not in attendre(tr, h, 5)       # avant : passait au bout de 4 s
+
+
+def test_decompte_avant_chaque_phrase():
+    h = Horloge()
+    saved = []
+    tr = ReadingTracker(CORPUS, lambda i, segs, texts: saved.append((i, list(texts))), clock=h, countdown_s=3)
+    assert tr.countdown_left() == 3
+    assert tr.add("souffle", "Il est parti") == "attente"        # dit pendant le décompte : ignoré
+    assert tr.texts == []
+    h.t += 3
+    assert tr.countdown_left() == 0
+    tr.add("a", CORPUS[0]["lire"])
+    attendre(tr, h, 1.5)
+    assert tr.i == 1 and tr.countdown_left() > 1.5              # nouveau décompte pour la phrase 2
+    assert tr.add("x", "Retour.") == "precedente"               # les commandes marchent pendant le décompte
+    assert tr.i == 0 and tr.countdown_left() == 3
+
+
+def test_fenetre_decompte(tk_root, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from vocea import reading_ui, ui
+    corpus = tmp_path / "lecture.txt"
+    corpus.write_text("Il est parti." + chr(10), encoding="utf-8")
+    monkeypatch.setattr(reading_ui, "CORPUS_FILE", corpus)
+    monkeypatch.setattr(reading_ui, "SESSIONS_DIR", tmp_path / "lecture")
+    ecrit = []
+    monkeypatch.setattr("vocea.config.set_setting", lambda *a: ecrit.append(a))
+
+    class Moteur:
+        audio = None
+        cfg = SimpleNamespace(section=lambda name: {"decompte_s": 2})
+
+        def start_learning(self, cb):
+            pass
+
+        def stop_learning(self):
+            pass
+
+    reading_ui._lock = ui.SingleWindow()
+    reading_ui._lock._gen = 98
+    reading_ui._build(tk_root, Moteur())
+    top = [w for w in tk_root.winfo_children() if "Lecture guidée" in w.title()][-1]
+    tk_root.update()
+    top.after(150)
+    tk_root.update()
+    textes = []
+
+    def tous(w):
+        for c in w.winfo_children():
+            try:
+                textes.append(str(c.cget("text")) or "")
+            except Exception:
+                pass
+            v = None
+            try:
+                v = c.cget("textvariable")
+            except Exception:
+                pass
+            if v:
+                textes.append(top.getvar(str(v)))
+            tous(c)
+    tous(top)
+    assert any(t.startswith("Attendez") for t in textes)
+    assert "2 s" in textes
+    plus = [c for c in top.winfo_children()[2].winfo_children() if str(c.cget("text") if c.winfo_class() == "TButton" else "") == "+"][0]
+    plus.invoke()
+    assert ecrit[-1] == ("lecture", "decompte_s", 3)
+    top.destroy()
