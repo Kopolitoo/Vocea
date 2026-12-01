@@ -331,3 +331,59 @@ def test_fenetre_enregistrer_des_phrases(tk_root, monkeypatch, collecte_temporai
                                              ("bonjour", "Bonjour !", "enregistrements")]
     boutons["Fermer"].invoke()
     assert not top.winfo_exists()
+
+
+# ------------------------------------------------------------------ commandes de base
+def test_commandes_de_base_sont_des_commandes_valides():
+    from vocea import lists
+    cfg = Config()
+    tp = TextProcessor(cfg.settings, [], {})
+    from vocea.config import normalize_phrase
+    for theme, phrases in collecte.COMMANDES_DE_BASE.items():
+        assert phrases and len(set(phrases)) == len(phrases), theme
+        for p in phrases:
+            if theme == "Ponctuation":
+                assert normalize_phrase(p) in tp.punct_phrases, p
+            else:
+                assert lists.parse_key(p), p
+
+
+def test_commandes_de_vocea():
+    phrases = collecte.vocea_commands(Config())
+    assert "efface ça" in phrases and "au repos" in phrases and "mal compris" in phrases
+    assert not any("ordinateur" in p for p in phrases)       # jamais « arrête l'ordinateur » à répétition
+
+
+def test_fenetre_ajoute_un_theme_et_regle_les_repetitions(tk_root, monkeypatch, collecte_temporaire):
+    from vocea import collecte_ui, ui
+    monkeypatch.setattr(ui, "run", lambda fn: fn(tk_root))
+    monkeypatch.setattr(ui, "ensure_started", lambda: 1)
+    e = FauxMoteur()
+    e.cfg.settings.setdefault("collecte", {})["repetitions"] = 2
+    collecte_ui._lock_recorder = None
+    collecte_ui.open_recorder(e, [])
+    top = [w for w in tk_root.winfo_children() if "Enregistrer des phrases" in w.title()][-1]
+    boutons = {b.cget("text"): b for b in _boutons(top)}
+    assert {"Alphabet", "Touches", "Symboles", "Combinaisons", "Commandes de Vocea"} <= set(boutons)
+    boutons["Alphabet"].invoke()
+    boutons["Alphabet"].invoke()                               # pas de doublons
+    texte = [w for w in _tous(top) if w.winfo_class() == "Text"][0]
+    lignes = collecte.parse_phrases(texte.get("1.0", "end"))
+    assert lignes == collecte.COMMANDES_DE_BASE["Alphabet"]
+    boutons["−"].invoke()                                      # 2 -> 1 fois
+    boutons["Commencer"].invoke()
+    e.learning(son(0.1), "Tape alpha.")
+    for _ in range(3):
+        tk_root.update()
+        top.after(120)
+        tk_root.update()
+    assert exemples(collecte_temporaire) == [("tape alpha", "Tape alpha.", "enregistrements")]
+    boutons["Fermer"].invoke()
+
+
+def _tous(w):
+    out = []
+    for c in w.winfo_children():
+        out.append(c)
+        out += _tous(c)
+    return out

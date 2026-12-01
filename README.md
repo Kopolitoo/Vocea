@@ -237,10 +237,14 @@ jour, avec un `index.jsonl` (`ecrit` = bon texte, `entendu` = ce que Whisper ava
   **« valider »** ou le gros bouton *Valider*. *Réécouter* rejoue le son ;
   « annuler » ferme sans rien garder.
 - **« enregistrer des phrases »** : écrivez des expressions ou des commandes (une
-  par ligne), ou cliquez sur *Mes mots et commandes difficiles* (commandes aux
-  mots inconnus de Vosk, mots prioritaires du vocabulaire). *Commencer*, puis
-  dites chaque phrase 5 fois avec une pause. À la voix : « passer »,
-  « refaire » (efface la dernière prise), « arrête l'enregistrement ».
+  par ligne), ou ajoutez-en d'un clic : *Mes mots et commandes difficiles*
+  (commandes aux mots inconnus de Vosk, mots prioritaires du vocabulaire),
+  *Alphabet* (« tape alpha »… « tape zoulou »), *Touches*, *Symboles*,
+  *Combinaisons* (« contrôle s », « alt F4 »), *Chiffres et accents*,
+  *Ponctuation*, *Commandes de Vocea* (« efface ça », « au repos »…). Réglez le
+  nombre de répétitions avec − et + (5 par défaut), *Commencer*, puis dites
+  chaque phrase avec une pause. À la voix : « passer », « refaire » (efface la
+  dernière prise), « arrête l'enregistrement ».
 
 Menu de l'icône → **Votre voix** : ces deux fenêtres, le total enregistré
 (collecte, prononciations et lectures guidées) et le dossier des enregistrements.

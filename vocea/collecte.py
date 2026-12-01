@@ -269,3 +269,41 @@ def suggested_phrases(engine, limit: int = 40) -> list[str]:
             seen.add(k)
             res.append(p)
     return res[:limit]
+
+
+# Commandes de base à enregistrer (écrites comme Whisper devrait les écrire)
+_ALPHABET = ["alpha", "bravo", "charlie", "delta", "écho", "François", "golgoth", "haricot", "india",
+             "juliette", "kilo", "lima", "mike", "Noël", "oscar", "papa", "Québec", "Roméo", "sierra",
+             "tango", "uniforme", "victor", "wagon", "xylophone", "youpi", "zoulou"]
+COMMANDES_DE_BASE = {
+    "Alphabet": [f"tape {m}" for m in _ALPHABET] + ["tape majuscule alpha", "tape maj bravo"],
+    "Touches": ["tape entrée", "tape un trait", "tape tabulation", "tape échap", "tape espace",
+                "tape retour arrière", "tape suppr", "tape flèche haut", "tape flèche bas",
+                "tape flèche gauche", "tape flèche droite", "tape haut", "tape bas", "tape début", "tape fin",
+                "tape page haut", "tape page bas", "tape F2", "tape F5", "tape bas trois fois"],
+    "Symboles": ["tape tiret", "tape moins", "tape point", "tape virgule", "tape arobase", "tape dièse",
+                 "tape dollar", "tape pourcent", "tape étoile", "tape plus", "tape égal", "tape underscore",
+                 "tape slash", "tape antislash", "tape parenthèse ouvrante", "tape parenthèse fermante",
+                 "tape accolade ouvrante", "tape accolade fermante", "tape crochet ouvrant",
+                 "tape crochet fermant", "tape guillemet", "tape apostrophe", "tape inférieur",
+                 "tape supérieur", "tape et commercial"],
+    "Combinaisons": ["contrôle s", "contrôle c", "contrôle v", "contrôle x", "contrôle z", "contrôle a",
+                     "alt F4", "alt tab", "tape contrôle majuscule t", "tape contrôle entrée"],
+    "Chiffres et accents": [f"tape {c}" for c in ("zéro", "deux", "trois", "quatre", "cinq", "six", "sept",
+                                                   "huit", "neuf")]
+                           + ["tape e accent aigu", "tape e accent grave", "tape a accent grave",
+                              "tape c cédille", "tape e accent circonflexe"],
+    "Ponctuation": ["virgule", "point", "point à la ligne", "à la ligne", "nouveau paragraphe",
+                    "point d'interrogation", "point d'exclamation", "points de suspension", "point-virgule",
+                    "deux-points", "ouvrez les guillemets", "fermez les guillemets", "ouvrez la parenthèse",
+                    "fermez la parenthèse"],
+}
+
+
+def vocea_commands(cfg) -> list[str]:
+    """Première formulation de chaque commande intégrée de Vocea (« efface ça », « au repos »…)."""
+    out = []
+    for action, phrases in ((getattr(cfg, "settings", None) or {}).get("commandes_systeme") or {}).items():
+        if phrases and action not in ("arreter_pc", "redemarrer_pc", "confirmer", "annuler_arret"):
+            out.append(phrases[0])
+    return out
