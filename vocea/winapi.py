@@ -395,6 +395,17 @@ user32.GetWindowLongW.argtypes = (wintypes.HWND, ctypes.c_int)
 user32.AllowSetForegroundWindow.argtypes = (wintypes.DWORD,)
 
 
+def is_cloaked(hwnd: int) -> bool:
+    """Fenêtre « visible » mais masquée par Windows (applis du Store en veille, autre bureau)."""
+    val = wintypes.DWORD()
+    try:
+        ok = ctypes.windll.dwmapi.DwmGetWindowAttribute(wintypes.HWND(hwnd), 14, ctypes.byref(val),
+                                                        ctypes.sizeof(val)) == 0   # DWMWA_CLOAKED
+    except Exception:
+        return False
+    return ok and val.value != 0
+
+
 def main_windows() -> list[int]:
     """Fenêtres principales (visibles, avec un titre, sans propriétaire, pas des palettes),
     de la plus en avant à la plus en arrière."""
@@ -403,12 +414,51 @@ def main_windows() -> list[int]:
     def cb(hwnd, _):
         if (user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd, 4)       # GW_OWNER
                 and not user32.GetWindowLongW(hwnd, -20) & 0x80                 # WS_EX_TOOLWINDOW
-                and window_title(hwnd)):
+                and window_title(hwnd) and not is_cloaked(hwnd)):
             out.append(hwnd)
         return True
 
     user32.EnumWindows(_ENUMPROC(cb), 0)
     return out
+
+
+kernel32.OpenProcess.restype = wintypes.HANDLE
+kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+kernel32.GetApplicationUserModelId.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR)
+_ENUMCHILD = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+
+def _pid_aumid(pid: int) -> str:
+    h = kernel32.OpenProcess(0x1000, False, pid)          # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        n = wintypes.UINT(256)
+        buf = ctypes.create_unicode_buffer(256)
+        return buf.value if kernel32.GetApplicationUserModelId(h, ctypes.byref(n), buf) == 0 else ""
+    finally:
+        kernel32.CloseHandle(h)
+
+
+def window_aumid(hwnd: int) -> str:
+    """Identifiant d'application (AUMID) d'une application du Store (Claude, Bloc-notes,
+    Calculatrice…) ; "" pour un programme classique."""
+    pid = window_pid(hwnd)
+    aumid = _pid_aumid(pid)
+    if aumid or window_exe(hwnd) != "applicationframehost.exe":
+        return aumid
+    # application UWP : la fenêtre appartient à ApplicationFrameHost, l'appli est dans une fille
+    found = []
+
+    def cb(child, _):
+        p = window_pid(child)
+        if p != pid:
+            found.append(_pid_aumid(p))
+            return False
+        return True
+
+    user32.EnumChildWindows(wintypes.HWND(hwnd), _ENUMCHILD(cb), 0)
+    return next((a for a in found if a), "")
 
 
 def allow_foreground_any() -> None:

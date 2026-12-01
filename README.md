@@ -104,7 +104,9 @@ Vocea écoute.
 - **Ouvrir un programme** du menu Démarrer ou du bureau : « ouvre Brave »,
   « lance Visual Studio Code » ou « ouvre VS Code » (initiales), « ouvre la calculatrice »
   (liste mise à jour toutes les 30 min). La fenêtre du programme passe au premier plan, sauf si
-  vous êtes allé dans une autre fenêtre pendant son démarrage.
+  vous êtes allé dans une autre fenêtre pendant son démarrage. **Déjà ouvert** : sa fenêtre
+  revient au premier plan (restaurée si elle était réduite) au lieu de le relancer ; reconnu par
+  son programme (.exe, application du Store) ou par son titre (« … – Bloc-notes »).
   Un programme absent du menu Démarrer (ex. version portable) : créez une commande
   avec l'action « Lancer ».
 - **Fenêtres** : agrandir / réduire la fenêtre, fenêtre suivante / précédente,

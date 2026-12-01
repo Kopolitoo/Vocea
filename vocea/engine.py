@@ -228,6 +228,18 @@ class Engine:
         log.info("Ouvrir « %s » -> %s", spoken, entry["nom"])
         self.last_heard = f"ouvrir {entry['nom']}"
         self._show("commande", self.last_heard)
+        # déjà ouvert : on repasse sa fenêtre au premier plan au lieu de le relancer
+        try:
+            hwnd = self.apps.open_window(entry)
+        except Exception:
+            log.exception("Fenêtre déjà ouverte de %s", entry["nom"])
+            hwnd = None
+        if hwnd and winapi.activate(hwnd):
+            log.info("« %s » déjà ouvert : fenêtre « %s » au premier plan", entry["nom"], winapi.window_title(hwnd))
+            self._show("commande", f"{entry['nom']} : déjà ouvert, au premier plan")
+            self.reset_context()
+            self._notify()
+            return True
         try:
             before, fg_before = set(winapi.main_windows()), winapi.foreground_window()
             self.apps.launch(entry)

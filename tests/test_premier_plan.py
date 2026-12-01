@@ -74,3 +74,52 @@ def test_aucune_fenetre_abandon():
     w = FakeWin(fg=1, appear=10**6)
     assert run(w, timeout=2.0) is None
     assert w.activated == []
+
+
+# ---------------------------------------------------------------- programme déjà ouvert
+from vocea.lists import match_window
+
+WINS = [
+    {"hwnd": 1, "exe": "brave.exe", "titre": "Claude - Brave", "aumid": ""},
+    {"hwnd": 2, "exe": "notepad.exe", "titre": "Sans titre – Bloc-notes",
+     "aumid": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"},
+    {"hwnd": 3, "exe": "code.exe", "titre": "lists.py - VOCEA - Visual Studio Code", "aumid": ""},
+    {"hwnd": 4, "exe": "explorer.exe", "titre": "Documents", "aumid": ""},
+    {"hwnd": 5, "exe": "winword.exe", "titre": "Rapport - Word", "aumid": ""},
+    {"hwnd": 6, "exe": "claude.exe", "titre": "Claude", "aumid": "Claude_pzs8sxrjxfjjc!Claude"},
+]
+
+
+def test_meme_programme_par_identifiant():
+    e = {"nom": "Bloc-notes", "cle": "bloc notes", "type": "startapp",
+         "cible": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"}
+    assert match_window(e, WINS) == 2
+
+
+def test_claude_pas_l_onglet_du_navigateur():
+    e = {"nom": "Claude", "cle": "claude", "type": "startapp", "cible": "Claude_pzs8sxrjxfjjc!Claude"}
+    assert match_window(e, WINS) == 6                      # l'appli, pas l'onglet « Claude - Brave »
+    assert match_window(e, WINS[:1]) is None               # appli fermée : on la lance
+
+
+def test_raccourci_par_exe_et_titre():
+    brave = {"nom": "Brave", "cle": "brave", "type": "fichier", "cible": r"x\Brave.lnk", "genre": ".lnk"}
+    assert match_window(brave, WINS, "brave.exe") == 1
+    code = {"nom": "Visual Studio Code", "cle": "visual studio code", "type": "startapp",
+            "cible": "Microsoft.VisualStudioCode"}
+    assert match_window(code, WINS) == 3                   # par la fin du titre
+
+
+def test_dossier_et_document():
+    dossier = {"nom": "Documents", "cle": "documents", "type": "fichier", "cible": r"C:\U\Documents",
+               "genre": "dossier"}
+    assert match_window(dossier, WINS) == 4
+    doc = {"nom": "Rapport", "cle": "rapport", "type": "fichier", "cible": r"D:\bureau\Rapport.docx",
+           "genre": ".docx"}
+    assert match_window(doc, WINS) == 5
+
+
+def test_rien_d_ouvert():
+    e = {"nom": "Calculatrice", "cle": "calculatrice", "type": "startapp",
+         "cible": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"}
+    assert match_window(e, WINS) is None

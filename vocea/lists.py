@@ -332,6 +332,38 @@ class AppIndex:
                 best, best_score = e, score
         return best if best is not None and best_score >= 85 else None
 
+    def open_window(self, entry: dict) -> int | None:
+        """Fenêtre déjà ouverte de ce programme (la plus en avant), ou None."""
+        from . import winapi
+        me = os.getpid()
+        wins = []
+        for h in winapi.main_windows():
+            try:
+                if winapi.window_pid(h) == me:
+                    continue
+                wins.append({"hwnd": h, "exe": winapi.window_exe(h), "titre": winapi.window_title(h),
+                             "aumid": winapi.window_aumid(h)})
+            except Exception:
+                continue
+        return match_window(entry, wins, self._target_exe(entry))
+
+    _lnk_cache: dict = {}
+
+    @classmethod
+    def _target_exe(cls, entry: dict) -> str:
+        """Nom du .exe que lance l'entrée (« brave.exe »), si on peut le savoir."""
+        cible = entry.get("cible", "")
+        if entry.get("type") == "startapp":
+            return Path(cible).name.lower() if cible.lower().endswith(".exe") else ""
+        if cible.lower().endswith(".exe"):
+            return Path(cible).name.lower()
+        if cible.lower().endswith(".lnk"):
+            if cible not in cls._lnk_cache:
+                cls._lnk_cache[cible] = _lnk_target(cible)
+            t = cls._lnk_cache[cible]
+            return Path(t).name.lower() if t.lower().endswith(".exe") else ""
+        return ""
+
     @staticmethod
     def launch(entry: dict) -> None:
         from . import winapi
@@ -343,6 +375,61 @@ class AppIndex:
             subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{entry['cible']}"])
         else:
             os.startfile(entry["cible"])
+
+
+def _lnk_target(path: str) -> str:
+    """Cible d'un raccourci .lnk ("" si illisible)."""
+    try:
+        import comtypes
+        import comtypes.client
+        try:
+            comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        except OSError:
+            pass
+        sh = comtypes.client.CreateObject("WScript.Shell", dynamic=True)
+        return str(sh.CreateShortcut(path).TargetPath or "")
+    except Exception:
+        log.debug("Raccourci illisible : %s", path, exc_info=True)
+        return ""
+
+
+_TITLE_SEP = re.compile(r"\s+[-–—|:]\s+")
+
+
+def match_window(entry: dict, windows: list[dict], target_exe: str = "") -> int | None:
+    """Parmi les fenêtres ouvertes (de la plus en avant à la plus en arrière), celle du programme
+    de `entry`. D'abord par programme (.exe ou identifiant d'application), sinon par titre :
+    « Sans titre – Bloc-notes », « … - Visual Studio Code », dossier « Documents »."""
+    cle = entry.get("cle") or canon(entry.get("nom", ""))
+    toks = [t for t in cle.split() if t not in VENDORS]
+    cle2 = " ".join(toks) or cle
+    cible = entry.get("cible", "")
+    aumid = cible if entry.get("type") == "startapp" else ""
+    genre = entry.get("genre", "")
+    if genre == "dossier":                          # dossier : fenêtre de l'explorateur
+        for w in windows:
+            t = w["titre"]
+            if w["exe"] == "explorer.exe" and (canon(t) == cle or t.lower().startswith(cible.lower())):
+                return w["hwnd"]
+        return None
+    for w in windows:                               # 1) même programme
+        if (target_exe and w["exe"] == target_exe) or (aumid and w.get("aumid", "").lower() == aumid.lower()):
+            return w["hwnd"]
+    for w in windows:                               # 2) nom du programme = nom du .exe (claude.exe)
+        stem = canon(w["exe"].rsplit(".", 1)[0]) if w["exe"] else ""
+        if stem and stem in (cle, cle2, cle.replace(" ", ""), cle2.replace(" ", "")):
+            return w["hwnd"]
+    for w in windows:                               # 3) titre : « document – Programme »
+        parts = [canon(p) for p in _TITLE_SEP.split(w["titre"]) if p.strip()]
+        if not parts:
+            continue
+        # un programme écrit son nom à la fin ; un document (fichier du bureau) au début
+        if genre and genre not in (".lnk", ".exe", ".url"):
+            if parts[0] in (cle, canon(Path(cible).name)):
+                return w["hwnd"]
+        elif parts[-1] in (cle, cle2) or (len(parts) == 1 and parts[0] in (cle, cle2)):
+            return w["hwnd"]
+    return None
 
 
 def front_new_window(before: set[int], fg_before: int, timeout: float = 10.0,
