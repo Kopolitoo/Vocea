@@ -189,6 +189,25 @@ class Tray:
 
         pauses = [(800, "Courte (0,8 s)"), (1200, "Normale (1,2 s)"), (1600, "Longue (1,6 s)"),
                   (2200, "Très longue (2,2 s)"), (3000, "Maximale (3 s)")]
+        def apply_setting(section, key, value):
+            try:
+                set_setting(section, key, value)
+                e.cfg.reload()
+                if e.audio is not None:
+                    e._apply_config()          # la détection de parole prend la nouvelle pause tout de suite
+                log.info("Réglage %s.%s = %s", section, key, value)
+            except Exception:
+                log.exception("Modification du réglage %s.%s", section, key)
+
+        def silence_ms(_=None):
+            return int(e.cfg.section("detection_parole").get("silence_fin_ms", 450))
+
+        def alone_on(_=None):
+            return bool(e.cfg.section("commandes").get("commande_seule", False))
+
+        silences = [(300, "Très courte (0,3 s)"), (450, "Courte (0,45 s)"), (600, "Moyenne (0,6 s)"),
+                    (800, "Longue (0,8 s)"), (1000, "Très longue (1 s)")]
+
         def diag_on(_=None):
             return bool((e.cfg.settings.get("diagnostic") or {}).get("audio"))
 
@@ -212,6 +231,12 @@ class Tray:
                     checked=lambda i, v=v: float((e.cfg.settings.get("vignette") or {}).get("duree_s", 4)) == v)
                   for lbl, v in (("Affichée 2 s", 2), ("Affichée 4 s", 4), ("Affichée 8 s", 8),
                                  ("Toujours affichée", 0))])),
+            M("Pause avant une commande", pystray.Menu(
+                *[M(lbl, (lambda v: (lambda: apply_setting("detection_parole", "silence_fin_ms", v)))(v),
+                    radio=True, checked=lambda i, v=v: silence_ms() == v) for v, lbl in silences],
+                pystray.Menu.SEPARATOR,
+                M("Commande seule (dite entre deux pauses)",
+                  lambda: apply_setting("commandes", "commande_seule", not alone_on()), checked=alone_on))),
             M("Pause de fin de phrase", pystray.Menu(
                 *[radio(lbl, "pause_fin_phrase_ms", v, 1200) for v, lbl in pauses])),
             M("Ponctuation ajoutée automatiquement", pystray.Menu(

@@ -8,12 +8,16 @@ application, commandes vocales, macros souris/clavier, import Dragon.
 
 ## Pourquoi Vocea
 
-Vocea est né pour remplacer Dragon chez une personne atteinte de la maladie de
-Charcot, pour qui la voix et le regard sont les moyens principaux d'utiliser
-l'ordinateur. D'où ses principes :
+Vocea est fait **par et pour une personne handicapée** : atteinte de la maladie
+de Charcot, elle utilise l'ordinateur avec la voix et le regard. Il a été écrit
+avec l'aide de Claude (Anthropic), et s'adresse à toutes les personnes dans le
+même cas, **dont la voix change au fil du temps**. D'où ses principes :
 
 - **Fiable avant tout** : la dictée est le clavier de l'utilisateur.
 - **Tolérant** avec une voix fatiguée ou plus faible (le soir notamment).
+- **Pour une diction qui évolue** : des commandes courtes, faciles et rapides à
+  dire sans forcer ni trop articuler, et une reconnaissance qui apprend votre
+  voix au fil du temps (collecte de vos corrections et de vos enregistrements).
 - **Utilisable sans les mains** : tout se fait à la voix, et les fenêtres ont de
   grandes cibles pour un clic au regard (avec [Prunel](https://github.com/Kopolitoo/Prunel)).
 - **Privé** : rien ne sort de la machine, aucun service en ligne.
@@ -58,6 +62,13 @@ Vocea écoute.
 - **« efface ça »** : efface la dernière dictée. Si vous la redictez aussitôt, la
   correction est gardée pour apprendre votre voix (voir « Collecte de votre voix »).
 - **« mal compris »** : corrige la dernière phrase dictée dans une petite fenêtre.
+- **Pause avant une commande** : une pause (0,45 s par défaut) sépare une commande du
+  texte ; la commande seule est reconnue plus vite et plus sûrement. Menu de l'icône →
+  Réglages rapides → **Pause avant une commande** pour la raccourcir ou l'allonger
+  (0,3 à 1 s). Dans ce menu, **Commande seule** : une commande n'est exécutée que dite
+  seule, entre deux pauses ; dite d'un trait après du texte (« ça marche, tapez
+  entrée »), elle est tapée comme du texte. Sans ce réglage, Vocea la reconnaît aussi
+  en fin de phrase.
 - **« enregistre une macro »** … **« fin de macro »** : enregistre souris + clavier
   (fichier dans `macros/`) ; **« rejoue la macro »** rejoue la dernière.
 - Ponctuation dictée : virgule, point (en fin de phrase), point à la ligne,

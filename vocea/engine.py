@@ -568,6 +568,10 @@ class Engine:
                 self._execute(phrase, sysmap, cmds)
                 return
         rest, trailing = split_commands(vtext, cands)
+        if trailing and ccfg.get("commande_seule") and (rest.strip(" ,;:.!?…") or len(trailing) > 1):
+            # « commande seule » : une commande n'est exécutée que dite seule, entre deux pauses
+            log.info("Commande dite sans pause (%s) : tapée comme du texte", " | ".join(trailing))
+            trailing = []
         if trailing and not rest.strip(" ,;:.!?…"):
             log.info("Commandes enchaînées (Whisper) : %s", " | ".join(trailing))
             for p in trailing:
