@@ -123,3 +123,12 @@ def test_rien_d_ouvert():
     e = {"nom": "Calculatrice", "cle": "calculatrice", "type": "startapp",
          "cible": "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"}
     assert match_window(e, WINS) is None
+
+
+def test_apres_controle_de_compte_force():
+    """Après « cliquer oui », Windows rend la main à la fenêtre d'avant (2) : on ramène quand même
+    l'installateur (99) devant."""
+    w = FakeWin(fg=2)
+    c = Clock()
+    assert front_new_window({1, 2}, 0, 10.0, win=w, sleep=c.sleep, clock=c, force=True) == 99
+    assert w.activated == [99]

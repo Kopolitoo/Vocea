@@ -433,11 +433,12 @@ def match_window(entry: dict, windows: list[dict], target_exe: str = "") -> int 
 
 
 def front_new_window(before: set[int], fg_before: int, timeout: float = 10.0,
-                     win=None, sleep=time.sleep, clock=time.monotonic) -> int | None:
+                     win=None, sleep=time.sleep, clock=time.monotonic, force: bool = False) -> int | None:
     """Après « ouvrir … » : attend la fenêtre du programme lancé et la met au premier plan.
     Windows la laisse souvent derrière (Vocea n'est pas la fenêtre active quand il lance).
     `before` : fenêtres principales avant le lancement ; `fg_before` : fenêtre active à ce moment.
-    Ne vole pas le premier plan si l'utilisateur est passé ailleurs entre-temps."""
+    Ne vole pas le premier plan si l'utilisateur est passé ailleurs entre-temps (sauf `force` :
+    après « cliquer oui » au contrôle de compte, Windows rend la main à la fenêtre d'avant)."""
     if win is None:
         from . import winapi as win
     end = clock() + timeout
@@ -450,7 +451,7 @@ def front_new_window(before: set[int], fg_before: int, timeout: float = 10.0,
         fg = win.foreground_window()
         if fg == hwnd:
             return hwnd                       # il s'est mis devant tout seul
-        if fg not in (fg_before, 0) and fg not in new and win.window_pid(fg) != os.getpid():
+        if not force and fg not in (fg_before, 0) and fg not in new and win.window_pid(fg) != os.getpid():
             return None                       # l'utilisateur travaille ailleurs : on ne dérange pas
         sleep(0.3)                            # laisse la fenêtre finir de s'afficher
         win.activate(hwnd)

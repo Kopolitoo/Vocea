@@ -759,11 +759,26 @@ class Engine:
         from . import ecran
         hwnd = winapi.foreground_window()
         self.last_heard = f"cliquer {target}"
+        exe = winapi.window_exe(hwnd)
+        consent = (self._security_window(hwnd, exe) and exe != "credentialuibroker.exe"
+                   and target in ("oui", "ok", "continuer"))      # « oui » au contrôle de compte
+        before = set(winapi.main_windows()) if consent else set()
         try:
             ok, msg = ecran.find_and_click(hwnd, target, button, double, choose=self._offer_choice)
         except Exception:
             log.exception("Cliquer « %s »", target)
             ok, msg = False, f"« {target} » : lecture de la fenêtre impossible"
+        if ok and consent:
+            # « oui » au contrôle de compte : le programme autorisé (installateur…) s'ouvre souvent
+            # derrière ; on attend sa fenêtre et on la met au premier plan.
+            def au_premier_plan():
+                try:
+                    h = lists.front_new_window(before, 0, timeout=20.0, force=True)
+                    log.info("Après le contrôle de compte : %s", f"« {winapi.window_title(h)} » au premier plan"
+                             if h else "aucune nouvelle fenêtre")
+                except Exception:
+                    log.exception("Premier plan après le contrôle de compte")
+            threading.Thread(target=au_premier_plan, name="premier-plan", daemon=True).start()
         if ok:
             self._show("commande", ("double clic : " if double else "clic droit : " if button == "right"
                                     else "clic : ") + msg)

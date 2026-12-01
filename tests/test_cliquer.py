@@ -261,3 +261,28 @@ def test_reponse_fenetre_de_securite(dit, attendu):
     """Contrôle de compte avec une voix fatiguée : « Que dit que oui ? » (Whisper) = « cliquez oui »."""
     from vocea.lists import parse_security_answer
     assert parse_security_answer(dit) == attendu
+
+
+def test_oui_au_controle_de_compte_ramene_l_installateur(monkeypatch):
+    from vocea import lists, winapi
+    monkeypatch.setattr(engine_mod.winapi, "foreground_window", lambda: 42)
+    monkeypatch.setattr(winapi, "window_exe", lambda h: "consent.exe")
+    monkeypatch.setattr(winapi, "main_windows", lambda: [1, 2])
+    monkeypatch.setattr(ecran, "find_and_click", lambda *a, **k: (True, "Contrôle de compte : « oui »"))
+    appels = []
+    monkeypatch.setattr(lists, "front_new_window", lambda before, fg, timeout=10.0, force=False:
+                        appels.append((before, force)) or 99)
+    cfg = Config()
+    cfg.settings["sons"] = False
+    e = Engine(cfg)
+    e.state = ACTIVE
+    assert e.click_by_name("oui")
+    import threading, time
+    for t in threading.enumerate():
+        if t.name == "premier-plan":
+            t.join(2)
+    assert appels == [({1, 2}, True)]
+    appels.clear()
+    e.click_by_name("non")                        # « non » : rien à ramener
+    time.sleep(0.05)
+    assert appels == []
