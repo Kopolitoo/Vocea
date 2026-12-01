@@ -29,7 +29,8 @@ def canon(s: str) -> str:
 
 
 TAPE_TRIGGERS = {"taper", "tape", "tapez", "tapes", "touche", "appuie", "appuyer", "appuyez", "presse", "pressez"}
-FILLERS = {"sur", "la", "le", "les", "l", "un", "une", "touche", "caractere", "symbole", "signe", "lettre", "chiffre"}
+FILLERS = {"sur", "la", "le", "les", "l", "un", "une", "touche", "caractere", "symbole", "signe", "lettre", "chiffre",
+           "en"}   # « tapentré » dit d'un trait : Whisper écrit « Tapez en entrée » (lecture du 01/12/2026)
 MODIFIERS = {"controle": "ctrl", "control": "ctrl", "ctrl": "ctrl", "contrôle": "ctrl",
              "majuscule": "shift", "majuscules": "shift", "maj": "shift", "shift": "shift",
              "alt": "alt", "windows": "win", "win": "win"}
@@ -41,6 +42,8 @@ CONNECTORS = {"et", "plus"}
 KEYS = {
     # « taper un trait » = Entrée (choix de l'utilisateur) ; le signe « - » : « tape moins » / « tape tiret »
     "trait": "enter",
+    # « tapentré » écrit « Tapé à entrer » par Whisper (lecture du 01/12/2026)
+    "a entrer": "enter", "a entree": "enter", "a entre": "enter",
     "entree": "enter", "entrer": "enter", "entre": "enter", "rentree": "enter", "rentrer": "enter", "enter": "enter",
     "tabulation": "tab", "tab": "tab", "echap": "esc", "echappement": "esc", "escape": "esc",
     "espace": "space", "barre espace": "space", "barre d espace": "space",
@@ -218,7 +221,8 @@ def vosk_phrases() -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     # variantes qui se confondent à l'oreille avec une autre (liaison : « tape rentrée » ≈ « tape entrée ») :
     # gardées pour le texte de Whisper, mais pas dans la grammaire Vosk où elles partageraient la confiance
-    vosk_skip = {"rentree", "rentrer", "entre", "retour", "end", "home", "enter", "delete", "insert", "escape"}
+    vosk_skip = {"rentree", "rentrer", "entre", "retour", "end", "home", "enter", "delete", "insert", "escape",
+                 "a entrer", "a entree", "a entre"}
     for trig in ("tape", "tapez", "taper", "touche"):
         for key in KEYS:
             if key in vosk_skip:

@@ -152,3 +152,15 @@ def test_commandes_dragon():
 
 def test_rtf():
     assert rtf_to_text(r"{\rtf1\ansi Caf\'e9\par fin}") == "Café\nfin"
+
+
+def test_analyse_lecture_memes_mots_autre_ecriture():
+    """« trois » = « 3 », « euros » = « € », « 15% » = « 15 % » ; « tapez un trait » = « tapez entrée »."""
+    from vocea.evaluation import align, command_key, pipeline, words
+    assert align(words("corrige trois bugs et ajoute deux fonctions"), words("corrige 3 bugs et ajoute 2 fonctions"))[0] == 0
+    assert align(words("Ça coûte 49,90 euros, soit 15 % de moins."), words("Ça coûte 49.90€, soit 15% de moins."))[0] == 0
+    assert command_key("tapez un trait") == command_key("tapez entrée")
+    cfg = Config()
+    tp = TextProcessor(cfg.settings, [], {})
+    assert pipeline("Tapez un trait.", tp, set()) == ("", ["tapez un trait"])
+    assert pipeline("Bonjour à tous.", tp, set())[1] == []
