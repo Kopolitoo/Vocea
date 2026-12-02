@@ -272,7 +272,10 @@ jour, avec un `index.jsonl` (`ecrit` = bon texte, `entendu` = ce que Whisper ava
   (commandes aux mots inconnus de Vosk, mots prioritaires du vocabulaire),
   *Alphabet* (« taper alpha »… « taper zoulou »), *Lettres* (« taper a », « taper b »…), *Touches*, *Symboles*,
   *Combinaisons* (« contrôle s », « alt F4 »), *Chiffres et accents*,
-  *Ponctuation*, *Commandes de Vocea* (« efface ça », « au repos »…). Réglez le
+  *Ponctuation*, *Commandes de Vocea* (« efface ça », « au repos »…), *Mots à essayer*
+  (mots courts candidats pour vos commandes les plus utilisées et mal reconnues : clic, virgule,
+  point, point à la ligne, annuler, entrée, au repos ; une fois enregistrés, on mesure lesquels
+  Vocea reconnaît le mieux avec votre voix avant d'en faire des alias). Réglez le
   nombre de répétitions avec − et + (5 par défaut), *Commencer*, puis dites
   chaque phrase avec une pause. À la voix : « passer », « refaire » (efface la
   dernière prise), « arrête l'enregistrement ».

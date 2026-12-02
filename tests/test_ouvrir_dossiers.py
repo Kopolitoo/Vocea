@@ -119,3 +119,20 @@ def test_annuler_apres_le_point_ajoute_a_part(monkeypatch):
     touches.clear()
     dire("Annuler.", fin=120.0)
     assert touches == ["ctrl+z"]
+
+
+def test_very_good_est_une_virgule(monkeypatch):
+    """« virgule » écrit « Very good » ou « végule » par Whisper (journal du 02/12/2026)."""
+    e, out, touches, dire = moteur(monkeypatch)
+    dire("Bonjour")
+    dire("Very good.")
+    dire("Végule.")
+    assert "".join(out).count(",") == 2
+    assert "very good" not in e.text.vosk_punct and "végule" not in e.text.vosk_punct
+
+
+def test_mots_a_essayer():
+    from vocea import collecte
+    mots = collecte.words_to_try()
+    assert "dot" in mots and "cancel" in mots and "pam" in mots
+    assert len(mots) == len(set(mots))
