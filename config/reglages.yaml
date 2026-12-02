@@ -85,6 +85,10 @@ texte:
   # nouveau paragraphe, point d'interrogation, ouvrez les guillemets…). Mettre "" pour désactiver.
   ponctuation_dictee:
     "arobase": "@"
+  # Autres façons de dire une ponctuation, reconnues SEULEMENT dites seules (dans une phrase, le mot
+  # garde son sens) : mot -> ponctuation existante. Ex. (dans reglages_perso.yaml) :
+  #   ponctuation_alias: {coma: virgule, dot: point, point ligne: point à la ligne}
+  ponctuation_alias: {}
 
 # Réglages par application (nom du programme en minuscules).
 #   retour_ligne : touche envoyée pour « à la ligne » (shift+enter dans les messageries,

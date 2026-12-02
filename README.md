@@ -79,6 +79,11 @@ Vocea écoute.
   points de suspension, point-virgule, deux-points, ouvrez/fermez les
   guillemets, ouvrez/fermez la parenthèse, arobase.
   Whisper ponctue aussi tout seul : les deux fonctionnent ensemble.
+  Autres mots pour une ponctuation, reconnus seulement **dits seuls** (dans une phrase, le mot
+  garde son sens) : `ponctuation_alias` dans `reglages_perso.yaml`, par exemple
+  `{coma: virgule, dot: point, point ligne: point à la ligne}`. Pour une commande (« toc » pour
+  « pam »), utilisez un alias dans l'éditeur de commandes. Pour choisir des mots bien reconnus
+  avec votre voix : « enregistrer des phrases » → *Mots à essayer*.
 - Code : **« camel nom utilisateur »** → `nomUtilisateur`, **« snake »** → `get_user_id`,
   **« pascal »**, **« constante »** → `MAX_RETRY`, **« kebab »**, **« collé »**.
 

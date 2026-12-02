@@ -97,6 +97,7 @@ DEFAULT_SETTINGS: dict = {
         "separateur_decimal": ".",
         "ponctuation_dictee": {},
         "point_final_dicte": ["point"],
+        "ponctuation_alias": {},
     },
     "applications": {},
     "vignette": {"afficher": True, "duree_s": 4, "x": None, "y": None, "opacite": 0.93},
