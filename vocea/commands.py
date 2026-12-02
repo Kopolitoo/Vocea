@@ -194,6 +194,15 @@ def split_commands(text: str, candidates, max_cmds: int = 4) -> tuple[str, list[
     return text[:cut].rstrip(), [c for _, c in keep]
 
 
+_VERB_END = re.compile(r"(er|ez|e)$")
+
+
+def _verb_stems(phrase: str) -> tuple[str, ...]:
+    """« annulez » = « annuler », « effacez » = « efface » : infinitif et impératif seulement
+    (« annulé », dicté seul dans une réponse, ne doit pas annuler)."""
+    return tuple(_VERB_END.sub("", w) for w in phrase.split())
+
+
 def match_text(text: str, candidates, threshold: float) -> str | None:
     """Cherche une phrase de commande correspondant au texte transcrit."""
     norm = normalize_phrase(text)
@@ -206,6 +215,12 @@ def match_text(text: str, candidates, threshold: float) -> str | None:
     for c in cands:
         if strip_accents(c) == na:
             return c
+    # « Annulez. » pour la commande « annuler » (Whisper écrit souvent l'impératif)
+    stems = _verb_stems(norm)
+    if len(norm.split()) <= 4 and all(len(w) >= 3 for w in stems):
+        for c in cands:
+            if _verb_stems(c) == stems:
+                return c
     best, best_score = None, 0.0
     for c in cands:
         if len(c) < 4:

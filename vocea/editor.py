@@ -576,7 +576,7 @@ class CommandsTab(_ListPane):
         return s[0] if s else None
 
     def _add_step(self, kind: str) -> None:
-        default = {"texte": "", "touches": "", "souris": "clic", "attendre": 300, "macro": "", "lancer": "",
+        default = {"texte": "", "touches": "", "souris": "clic", "attendre": 300, "macro": "", "lancer": "", "dossier": "",
                    "commande": "", "systeme": "repos", "deplacer": [0, 0], "deplacer_relatif": [0, 0],
                    "secret": " ".join(self.v_phrase.get().split())}[kind]
         i = self._sel()
@@ -680,6 +680,21 @@ class CommandsTab(_ListPane):
                     v.set(p.replace("/", "\\"))
 
             ttk.Button(row, text="Parcourir…", command=browse).pack(side="left", padx=8)
+        elif kind == "dossier":
+            ttk.Label(d, text="Dossier à ouvrir dans l'explorateur de fichiers :").pack(anchor="w")
+            row = ttk.Frame(d)
+            row.pack(fill="x", pady=4)
+            v = tk.StringVar(value=str(val))
+            ttk.Entry(row, textvariable=v, width=50).pack(side="left")
+            v.trace_add("write", lambda *a: self._set_value(i, v.get()))
+
+            def browse_dir():
+                p = filedialog.askdirectory(parent=self.win.top, title="Choisir un dossier")
+                if p:
+                    v.set(p.replace("/", "\\"))
+
+            ttk.Button(row, text="Parcourir…", command=browse_dir).pack(side="left", padx=8)
+            ttk.Label(d, text="Exemples : D:\\TRAVAIL   %USERPROFILE%\\Desktop   shell:Downloads").pack(anchor="w")
         elif kind == "commande":
             ttk.Label(d, text="Exécuter une autre commande :").pack(anchor="w")
             phrases = sorted({c.phrase for c in self.store.items})
@@ -804,7 +819,8 @@ class CommandsTab(_ListPane):
         phrase = " ".join(self.v_phrase.get().split())
         app = self.v_app.get().strip().lower()
         app = None if not app or app == ALL_APPS.lower() else (app if app.endswith(".exe") else app + ".exe")
-        steps = [s for s in self.steps if not (s[0] in ("texte", "touches", "macro", "lancer", "commande", "secret")
+        steps = [s for s in self.steps if not (s[0] in ("texte", "touches", "macro", "lancer", "dossier", "commande",
+                                                        "secret")
                                                and not str(s[1]).strip())]
         if not phrase:
             messagebox.showwarning("Vocea", "Indiquez la phrase à dire.", parent=self)

@@ -576,6 +576,60 @@ def parse_security_answer(text: str) -> str | None:
     return None
 
 
+# ======================================================================= dossiers de Windows
+# « ouvrir ordinateur », « ouvrir documents »… : l'explorateur de fichiers sur un dossier de Windows,
+# même sans raccourci sur le bureau. « shell: » suit les dossiers déplacés (OneDrive, autre disque).
+THIS_PC = "shell:MyComputerFolder"
+KNOWN_FOLDERS = {
+    "ordinateur": THIS_PC, "ce pc": THIS_PC, "poste de travail": THIS_PC, "explorateur de fichiers": THIS_PC,
+    "documents": "shell:Personal", "images": "shell:My Pictures", "videos": "shell:My Video",
+    "musique": "shell:My Music", "musiques": "shell:My Music", "telechargements": "shell:Downloads",
+}
+_FOLDER_FILLERS = {"mes", "mon", "ma", "le", "la", "les", "dossier", "dossiers"}
+_THIS_PC_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\CLSID\{20D04FE0-3AEA-1069-A2D8-08002B30309D}"
+
+
+def this_pc_name() -> str:
+    """Nom affiché de « Ce PC » (on peut le renommer dans l'explorateur), ou « »."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _THIS_PC_KEY) as k:
+            return str(winreg.QueryValueEx(k, "")[0] or "")
+    except OSError:
+        return ""
+
+
+def known_folder(spoken: str) -> str | None:
+    """« ordinateur », « mes documents », « le dossier images »… -> chemin pour l'explorateur, ou None."""
+    tokens = canon(spoken).split()
+    while tokens and tokens[0] in _FOLDER_FILLERS:
+        tokens = tokens[1:]
+    name = " ".join(tokens)
+    if not name:
+        return None
+    if name in KNOWN_FOLDERS:
+        return KNOWN_FOLDERS[name]
+    pc = canon(this_pc_name())
+    if pc and name == pc:
+        return THIS_PC
+    return None
+
+
+def open_folder(path: str) -> None:
+    """Ouvre l'explorateur de fichiers sur un dossier, puis met sa fenêtre au premier plan."""
+    from . import winapi
+    target = os.path.expandvars(str(path).strip().strip('"'))
+    before, fg_before = set(winapi.main_windows()), winapi.foreground_window()
+    subprocess.Popen(["explorer.exe", target])
+
+    def au_premier_plan():
+        try:
+            front_new_window(before, fg_before)
+        except Exception:
+            log.exception("Premier plan de l'explorateur")
+    threading.Thread(target=au_premier_plan, name="premier-plan", daemon=True).start()
+
+
 def parse_open(text: str) -> str | None:
     """« ouvre le programme Brave » -> « brave » ; None si ce n'est pas une commande « ouvrir »."""
     tokens = canon(text).split()
