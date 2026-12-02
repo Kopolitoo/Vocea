@@ -59,6 +59,9 @@ Vocea écoute.
 ## À la voix
 
 - **« au repos »** : Vocea n'écoute plus que **« au travail »**.
+- **« annuler »** (votre commande Ctrl+Z) juste après une phrase dont le point final a été
+  ajouté après la pause : le point, tapé à part, est annulé avec la phrase (un seul « annuler »).
+  « Annulez », souvent écrit ainsi par Whisper, déclenche aussi « annuler ».
 - **« efface ça »** : efface la dernière dictée. Si vous la redictez aussitôt, la
   correction est gardée pour apprendre votre voix (voir « Collecte de votre voix »).
 - **« mal compris »** : corrige la dernière phrase dictée dans une petite fenêtre.
@@ -128,6 +131,12 @@ Vocea écoute.
   son programme (.exe, application du Store) ou par son titre (« … – Bloc-notes »).
   Un programme absent du menu Démarrer (ex. version portable) : créez une commande
   avec l'action « Lancer ».
+- **Ouvrir un dossier de Windows** dans l'explorateur de fichiers, même sans raccourci sur
+  le bureau : « ouvrir ordinateur » (ou « ce PC », ou le nom que vous avez donné à « Ce PC »
+  dans l'explorateur : Vocea le lit dans Windows), « ouvrir mes documents », « ouvrir images »,
+  « ouvrir vidéos », « ouvrir musique », « ouvrir téléchargements ». Un autre dossier : créez
+  une commande avec l'action **« Ouvrir un dossier »** (bouton *Parcourir…* dans l'éditeur ;
+  `dossier: D:\TRAVAIL` dans `commandes.yaml`, `%USERPROFILE%` et `shell:` acceptés).
 - **Fenêtres** : agrandir / réduire la fenêtre, fenêtre suivante / précédente,
   afficher le bureau, fermer la fenêtre (comme la croix), quitter l'application
   (toutes ses fenêtres ; le programme peut proposer d'enregistrer).

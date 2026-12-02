@@ -60,6 +60,7 @@ class Engine:
         self._lock = threading.RLock()
         self._learn_cb = None            # apprentissage de prononciation en cours
         self._pending = None             # point final retenu : {"hwnd", "fin_voix"}
+        self._separate_period = 0.0      # instant où ce point a été tapé à part (pour « annuler »)
         self._recent: list[tuple[float, str]] = []   # dernières phrases dictées (anti-répétition)
         self.ui_hooks: dict = {}         # actions d'interface (ex. ouvrir la fenêtre d'apprentissage)
         self.display_listeners: list = []   # vignette : (genre, texte) à chaque événement
@@ -227,6 +228,20 @@ class Engine:
             self._context_after_command(steps)
         self._notify()
 
+    def _open_folder(self, spoken: str, path: str) -> None:
+        """« ouvrir ordinateur », « ouvrir documents » : l'explorateur de fichiers sur ce dossier."""
+        log.info("Ouvrir le dossier « %s » -> %s", spoken, path)
+        self.last_heard = f"ouvrir {spoken}"
+        self._show("commande", self.last_heard)
+        try:
+            lists.open_folder(path)
+        except Exception:
+            log.exception("Ouverture du dossier %s", path)
+            self._beep(300, 250)
+        self.collecte.other()
+        self.reset_context()
+        self._notify()
+
     def _open_program(self, spoken: str) -> bool:
         entry = self.apps.find(spoken)
         if entry is None:                     # peut-être ajouté au bureau depuis : on relit le bureau
@@ -319,6 +334,8 @@ class Engine:
         if p and winapi.foreground_window() == p["hwnd"] == self.ctx_hwnd:
             self.insert(".", p["hwnd"])
             self.last_inserted += "."
+            # ce point est tapé à part, après la pause : l'application l'annule à part (Ctrl+Z en deux fois)
+            self._separate_period = time.time()
 
     def _check_pending(self) -> None:
         p = self._pending
@@ -374,6 +391,7 @@ class Engine:
     def insert(self, text: str, hwnd: int | None = None, exe: str | None = None) -> None:
         if not text:
             return
+        self._separate_period = 0.0
         hwnd = hwnd or winapi.foreground_window()
         exe = exe if exe is not None else winapi.window_exe(hwnd)
         app = self.cfg.app_settings(exe)
@@ -560,6 +578,10 @@ class Engine:
                     log.info("Commande (Whisper) : %s", phrase)
                     self._execute(phrase, sysmap, cmds)
                     return
+                folder = lists.known_folder(target)
+                if folder:
+                    self._open_folder(target, folder)
+                    return
                 if self._open_program(target):
                     return
         if n_words <= int(ccfg.get("mots_max", 6)):
@@ -674,6 +696,10 @@ class Engine:
             self.system_action(sysmap[phrase])
         else:
             self.collecte.other()
+            if self._undo_with_period(cmds[phrase]):
+                log.info("Annuler : le point ajouté après la pause est annulé avec la phrase")
+                winapi.press_combo("ctrl+z")
+            self._separate_period = 0.0
             try:
                 inserted = self.runner.run(cmds[phrase])
             except MacroError as ex:
@@ -684,6 +710,18 @@ class Engine:
             if not inserted:
                 self._context_after_command(cmds[phrase])
         self._notify()
+
+    def _undo_with_period(self, spec) -> bool:
+        """Commande « annuler » (Ctrl+Z seul) juste après un point ajouté à part après la pause ?"""
+        if not getattr(self, "_separate_period", 0.0) or time.time() - self._separate_period > 60:
+            return False
+        from .actions import normalize_steps
+        try:
+            steps = normalize_steps(spec)
+        except ValueError:
+            return False
+        return (len(steps) == 1 and steps[0][0] in ("touches", "keys", "touche")
+                and str(steps[0][1]).replace(" ", "").lower() == "ctrl+z")
 
     def _context_after_command(self, spec) -> None:
         """Après un raccourci clavier, le curseur est généralement toujours après le texte :

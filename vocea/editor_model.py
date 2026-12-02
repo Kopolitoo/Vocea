@@ -18,7 +18,8 @@ from .config import load_yaml, normalize_phrase
 
 STEP_TYPES = {
     "texte": "Texte", "touches": "Touches", "souris": "Souris", "attendre": "Attendre",
-    "macro": "Macro", "lancer": "Lancer", "commande": "Autre commande", "systeme": "Système",
+    "macro": "Macro", "lancer": "Lancer", "dossier": "Ouvrir un dossier", "commande": "Autre commande",
+    "systeme": "Système",
     "deplacer": "Déplacer la souris", "deplacer_relatif": "Déplacer (relatif)",
     "secret": "Secret (mot de passe, carte…)",
 }
@@ -35,7 +36,8 @@ COMMANDS_HEADER = """\
 #
 # Forme :   "phrase à dire": action        ou        "phrase": [action, action, …]
 # Actions : texte, touches (ctrl+s, "ctrl+k ctrl+s", tab*3), souris (clic, double_clic, clic_droit…),
-#           attendre (ms), macro (fichier .json), lancer (programme/URL), commande (autre phrase),
+#           attendre (ms), macro (fichier .json), lancer (programme/URL), dossier (explorateur sur
+#           ce dossier : D:\\TRAVAIL, %USERPROFILE%\\Desktop, shell:Downloads), commande (autre phrase),
 #           systeme (repos, actif, micro, effacer…), deplacer [x, y], deplacer_relatif [dx, dy]
 # applications : commandes propres à un programme ;  desactivees : commandes importées à ignorer
 #                (« phrase » ou « phrase @ programme.exe ») ;
@@ -93,7 +95,7 @@ def summarize(steps: list[list]) -> str:
             parts.append(f"« {s[:40]}{'…' if len(s) > 40 else ''} »")
         elif k == "attendre":
             parts.append(f"attendre {v} ms")
-        elif k in ("touches", "souris", "macro", "lancer", "systeme"):
+        elif k in ("touches", "souris", "macro", "lancer", "dossier", "systeme"):
             parts.append(f"{STEP_TYPES.get(k, k).lower()} : {v}")
         elif k == "commande":
             parts.append(f"→ « {v} »")

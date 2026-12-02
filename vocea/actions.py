@@ -147,6 +147,9 @@ class ActionRunner:
                 play_macro(str(val), speed=float(self.engine.cfg.section("macros").get("vitesse", 1.0)))
             elif kind == "lancer":
                 os.startfile(os.path.expandvars(str(val)))
+            elif kind == "dossier":           # explorateur de fichiers sur ce dossier, au premier plan
+                from .lists import open_folder
+                open_folder(str(val))
             elif kind == "commande":
                 inserted += self.engine.run_command_phrase(str(val), depth + 1)
             elif kind == "systeme":

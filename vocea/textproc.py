@@ -27,6 +27,8 @@ DEFAULT_SPOKEN: dict[str, str] = {
     "nouveau paragraphe": "\n\n",
     "ouvrez les guillemets": "«",
     "fermez les guillemets": "»",
+    "ouvrez les guillaumets": "«",   # « guillemets » souvent écrit ainsi par Whisper (journal du 02/12/2026)
+    "fermez les guillaumets": "»",
     "ouvrez la parenthèse": "(",
     "fermez la parenthèse": ")",
 }
@@ -35,10 +37,12 @@ DEFAULT_SPOKEN: dict[str, str] = {
 # « il reste trois points », « mettre un guillemet »).
 ALONE_ONLY: dict[str, str] = {
     "trois points": "…", "deux points": ":", "guillemet": '"', "guillemets": '"',
+    "guillaumet": '"', "guillaumets": '"',
     "point point point": "…",
 }
 
-WHISPER_ONLY_VARIANTS = {"vergule", "vergueul", "virgul"}
+WHISPER_ONLY_VARIANTS = {"vergule", "vergueul", "virgul", "guillaumet", "guillaumets",
+                         "ouvrez les guillaumets", "fermez les guillaumets"}
 
 CLOSING = set(",.;:!?…)]}»")
 OPENING = set("«([{")
