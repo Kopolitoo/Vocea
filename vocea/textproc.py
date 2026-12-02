@@ -20,6 +20,7 @@ DEFAULT_SPOKEN: dict[str, str] = {
     "deux-points": ":",
     "virgule": ",",
     "vergule": ",",          # variantes fréquentes de « virgule » chez Whisper
+    "végule": ",",           # (journal du 02/12/2026 : avant un « annuler »)
     "vergueul": ",",
     "virgul": ",",
     "à la ligne": "\n",
@@ -38,10 +39,11 @@ DEFAULT_SPOKEN: dict[str, str] = {
 ALONE_ONLY: dict[str, str] = {
     "trois points": "…", "deux points": ":", "guillemet": '"', "guillemets": '"',
     "guillaumet": '"', "guillaumets": '"',
+    "very good": ",",        # « virgule » écrit ainsi par Whisper (journal et enregistrements, 02/12/2026)
     "point point point": "…",
 }
 
-WHISPER_ONLY_VARIANTS = {"vergule", "vergueul", "virgul", "guillaumet", "guillaumets",
+WHISPER_ONLY_VARIANTS = {"vergule", "vergueul", "virgul", "végule", "very good", "guillaumet", "guillaumets",
                          "ouvrez les guillaumets", "fermez les guillaumets"}
 
 CLOSING = set(",.;:!?…)]}»")

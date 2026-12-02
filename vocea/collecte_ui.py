@@ -228,6 +228,7 @@ def _build_recorder(master, engine: "Engine", phrases: list[str]) -> None:
     themes = [("Mes mots et commandes difficiles", lambda: collecte.suggested_phrases(engine))]
     themes += [(nom, (lambda l=liste: l)) for nom, liste in collecte.COMMANDES_DE_BASE.items()]
     themes += [("Commandes de Vocea", lambda: collecte.vocea_commands(engine.cfg))]
+    themes += [("Mots à essayer", collecte.words_to_try)]
     for i, (nom, source) in enumerate(themes):
         ttk.Button(row2, text=nom, style="Mid.TButton", command=lambda n=nom, f=source: suggest(n, f())).grid(
             row=1 + i // 4, column=i % 4, sticky="we", padx=(0, int(8 * s)), pady=(int(6 * s), 0))

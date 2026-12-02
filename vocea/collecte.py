@@ -318,6 +318,25 @@ COMMANDES_DE_BASE = {
 }
 
 
+# Banc d'essai : mots courts candidats pour les commandes les plus utilisées et les plus mal
+# reconnues (« pam », « virgule », « annuler »… : journal du 02/12/2026). On les enregistre, puis on
+# mesure lesquels Vocea reconnaît le mieux avec votre voix, sans les confondre avec d'autres.
+# Tous sont dans le vocabulaire de Vosk. « dot » et « cancel » : proposés par l'utilisateur.
+MOTS_A_ESSAYER = {
+    "clic": ["pam", "clic", "toc", "tac", "top", "bim"],
+    "virgule": ["virgule", "une virgule", "coma", "vir"],
+    "point": ["point", "dot", "point final", "stop"],
+    "point à la ligne": ["point à la ligne", "point ligne", "point retour"],
+    "annuler": ["annuler", "cancel", "oups", "zut", "défaire"],
+    "entrée": ["tape entrée", "entrée", "valide", "go"],
+    "au repos": ["au repos", "dodo", "chut", "silence"],
+}
+
+
+def words_to_try() -> list[str]:
+    return [m for mots in MOTS_A_ESSAYER.values() for m in mots]
+
+
 def vocea_commands(cfg) -> list[str]:
     """Première formulation de chaque commande intégrée de Vocea (« efface ça », « au repos »…)."""
     out = []
