@@ -184,6 +184,7 @@ class Engine:
     def _insert_punct(self, phrase: str, hwnd: int, exe: str) -> None:
         """Ponctuation dite seule : insérée avec les bons espaces selon ce qui précède."""
         from .textproc import ALONE_ONLY
+        phrase = self.text.punct_alias.get(normalize_phrase(phrase), phrase)   # « coma » -> « virgule »
         code_mode = self.cfg.app_settings(exe).get("mode") == "code"
         prev, space_before = self._prev(hwnd)
         sym = ALONE_ONLY.get(normalize_phrase(phrase))

@@ -136,3 +136,25 @@ def test_mots_a_essayer():
     mots = collecte.words_to_try()
     assert "dot" in mots and "cancel" in mots and "pam" in mots
     assert len(mots) == len(set(mots))
+
+
+def test_alias_de_ponctuation_dits_seuls(monkeypatch):
+    """« coma » = virgule, « dot » = point, « point ligne » = point à la ligne, mais seulement dits
+    seuls : dans une phrase, « coma » reste « coma » (banc d'essai du 02/12/2026)."""
+    e, out, touches, dire = moteur(monkeypatch)
+    e.cfg.settings["texte"]["ponctuation_alias"] = {"coma": "virgule", "dot": "point",
+                                                    "point ligne": "point à la ligne"}
+    e.text = TextProcessor(e.cfg.settings, e.cfg.vocab_words, e.cfg.vocab_replacements)
+    assert {"coma", "dot", "point ligne"} <= e.text.vosk_punct          # de vrais mots : aussi pour Vosk
+    dire("Bonjour")
+    dire("Coma.")
+    dire("tout le monde")
+    dire("Dot.")
+    texte = "".join(out)
+    assert texte.startswith("Bonjour,") and texte.rstrip().endswith("monde.")
+    out.clear()
+    dire("Il est dans le coma depuis hier")
+    assert "coma" in "".join(out)
+    out.clear()
+    dire("Point ligne.")
+    assert "".join(out).startswith(".")

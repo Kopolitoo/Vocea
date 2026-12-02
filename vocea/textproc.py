@@ -156,9 +156,13 @@ class TextProcessor:
             re.IGNORECASE,
         ) if order else None
         finals = [str(x) for x in (t.get("point_final_dicte") or ["point"])]
+        # Alias de ponctuation, reconnus SEULEMENT dits seuls (« coma » -> « virgule ») : dans une phrase,
+        # le mot garde son sens (« il est dans le coma »). Réglage texte.ponctuation_alias.
+        self.punct_alias = {normalize_phrase(str(k)): normalize_phrase(str(v))
+                            for k, v in (t.get("ponctuation_alias") or {}).items() if str(v).strip()}
         # phrases de ponctuation dites seules (« point », « virgule », « à la ligne »…) : commandes rapides
         self.punct_phrases = ({normalize_phrase(k) for k in self.spoken} | {normalize_phrase(f) for f in finals}
-                              | {normalize_phrase(k) for k in ALONE_ONLY})
+                              | {normalize_phrase(k) for k in ALONE_ONLY} | set(self.punct_alias))
         # pour Vosk, seulement les vraies formes : les déformations de Whisper (« vergule »…) y
         # partageraient la confiance avec « virgule » et la commande ne serait plus retenue
         self.vosk_punct = {p for p in self.punct_phrases if p not in WHISPER_ONLY_VARIANTS}
