@@ -138,3 +138,51 @@ def test_fenetre_des_choix(tk_root, monkeypatch):
         if t.name == "choix":
             t.join(2)
     assert choisi == [1] and choix_ui._state["top"] is None
+
+
+def test_open_colle_au_nom_propose_le_programme(monkeypatch):
+    """« open claude » compris « OpenCLUD » (un seul mot) : on cherche quand même le programme."""
+    from vocea import lists
+    assert lists.parse_open_colle("OpenCLUD") == "openclud"[4:]
+    assert lists.parse_open_colle("ouvrirglorbix") == "glorbix"
+    assert lists.parse_open_colle("ouvrier") is None and lists.parse_open_colle("open") is None
+    e, out, touches, montre, dire = moteur(monkeypatch, CMDS)
+    e.apps.entries = [{"nom": "Claude"}, {"nom": "Calculatrice"}, {"nom": "Paint"}]
+    ouverts = []
+    monkeypatch.setattr(e, "_open_program", lambda cible: ouverts.append(cible) or True)
+    dire("OpenCLUD.")
+    dire("OpenCLUD")
+    assert montre and montre[0][0] == "ouvrir Claude"
+    dire("Numéro un.")
+    assert ouverts == ["claude"]
+
+
+def test_redire_la_commande_fenetre_ouverte(monkeypatch):
+    """Aucun choix ne va : la commande redite autrement (même une seule fois) remplace les choix."""
+    e, out, touches, montre, dire = moteur(monkeypatch, CMDS)
+    dire("Grobix")
+    dire("Grobix")
+    assert len(montre) == 1
+    out.clear()
+    dire("Fermez l'on rigole")               # une seule fois, mais la fenêtre est ouverte
+    assert out == [] and len(montre) == 2 and montre[1][0] == "ferme l'onglet"
+    dire("Numéro un.")
+    assert touches == ["ctrl+w"]
+
+
+def test_commande_bien_comprise_ferme_la_fenetre(monkeypatch):
+    e, out, touches, montre, dire = moteur(monkeypatch, CMDS)
+    dire("Grobix")
+    dire("Grobix")
+    assert e._cmd_choice
+    dire("Copie ça.")
+    assert touches == ["ctrl+c"] and e._cmd_choice is None
+
+
+def test_fenetre_ouverte_phrase_longue_tapee(monkeypatch):
+    e, out, touches, montre, dire = moteur(monkeypatch, CMDS)
+    dire("Grobix")
+    dire("Grobix")
+    out.clear()
+    dire("Il fait beau aujourd'hui sur toute la côte ouest du pays")
+    assert "beau" in "".join(out) and len(montre) == 1

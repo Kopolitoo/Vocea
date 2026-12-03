@@ -653,3 +653,18 @@ def parse_open(text: str) -> str | None:
     while rest and rest[0] in OPEN_FILLERS:
         rest = rest[1:]
     return " ".join(rest) or None
+
+
+OPEN_COLLES = ("ouvrir", "ouvrez", "ouvre", "open")
+
+
+def parse_open_colle(text: str) -> str | None:
+    """« OpenCLUD » (Whisper a collé les deux mots) -> « clud » ; seulement pour proposer des
+    choix, jamais pour ouvrir directement (« ouvrier », « opera » ne sont pas des commandes)."""
+    tokens = canon(text).split()
+    if not tokens:
+        return None
+    for t in OPEN_COLLES:
+        if tokens[0].startswith(t) and len(tokens[0]) - len(t) >= 3:
+            return " ".join([tokens[0][len(t):]] + tokens[1:])
+    return None
