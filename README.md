@@ -65,6 +65,14 @@ Vocea écoute.
 - **« efface ça »** : efface la dernière dictée. Si vous la redictez aussitôt, la
   correction est gardée pour apprendre votre voix (voir « Collecte de votre voix »).
 - **« mal compris »** : corrige la dernière phrase dictée dans une petite fenêtre.
+- **La même erreur redite** : pour un même son, Whisper se trompe toujours de la même façon,
+  même dit lentement. Si une phrase courte (6 mots au plus) revient presque identique dans les
+  30 s, sans commande reconnue ni autre commande entre les deux, elle n'est pas retapée : une
+  fenêtre propose les **3 commandes les plus proches** (ou les 3 programmes, pour « ouvrir … »),
+  plus « écrire le texte ». Choisissez à la voix (« numéro 1 »…, « annuler ») ou d'un clic ;
+  la fenêtre ne prend pas le clavier et se ferme seule après 30 s. La première fois, le texte
+  a été tapé : « efface ça » si besoin. Réglage `commandes: proposer_si_repete` (`false` pour
+  ne plus la voir).
 - **Pause avant une commande** : une pause (0,45 s par défaut) sépare une commande du
   texte ; la commande seule est reconnue plus vite et plus sûrement. Menu de l'icône →
   Réglages rapides → **Pause avant une commande** pour la raccourcir ou l'allonger

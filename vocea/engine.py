@@ -68,6 +68,8 @@ class Engine:
         self.apps = lists.AppIndex()     # programmes pour « ouvrir … »
         self._list_phrases: dict = {}
         self._click_phrases: set = set()  # « cliquer non »… dans la grammaire de Vosk
+        self._miss: tuple | None = None   # (instant, texte) : dernière phrase courte sans commande
+        self._cmd_choice: dict | None = None   # fenêtre « Vouliez-vous dire ? » ouverte
         self._apps_refreshed = 0.0
         # collecte de votre voix : « efface ça » puis redicté -> exemple pour l'apprentissage
         col = cfg.section("collecte") if hasattr(cfg, "section") else {}
@@ -225,6 +227,7 @@ class Engine:
 
     def _run_list(self, steps: list[dict], label: str) -> None:
         """Exécute une commande à liste (« taper … ») : texte inséré ou touches."""
+        self._miss = None
         self._clear_choice()                  # une autre commande : les pastilles disparaissent
         log.info("Commande à liste : %s -> %s", label, steps)
         self._show("commande", label)
@@ -558,6 +561,9 @@ class Engine:
         if text and self._take_choice(text, final=not hallu):   # « numéro 2 » après les pastilles
             return
         if hallu:
+            # même phrase redite (filtrée comme « répétition ») : c'est peut-être une commande mal comprise
+            if why == "répétition" and self._offer_commands(text, hwnd, cmds, sysmap):
+                return
             if text:
                 self._show("ignore", f"{text}   (ignoré : {why})")
             return
@@ -617,6 +623,8 @@ class Engine:
                     return
                 if self._open_program(target):
                     return
+                if self._offer_commands(text, hwnd, cmds, sysmap):
+                    return
         if n_words <= int(ccfg.get("mots_max", 6)):
             phrase = match_text(vtext, cands, fuzzy)
             if phrase:
@@ -638,7 +646,9 @@ class Engine:
             log.info("Texte puis commande(s) : %s", " | ".join(trailing))
             text = rest.rstrip(" ,;:")
 
-        # 4) dictée
+        # 4) dictée (même phrase courte redite sans commande : on propose les commandes proches)
+        if not trailing and self._offer_commands(text, hwnd, cmds, sysmap):
+            return
         app = self.cfg.app_settings(exe)
         code_mode = app.get("mode") == "code"
         tcfg = self.cfg.section("texte")
@@ -799,6 +809,7 @@ class Engine:
 
     def _execute(self, phrase: str, sysmap: dict, cmds: dict) -> None:
         self._clear_choice()                  # une autre commande : les pastilles disparaissent
+        self._miss = None                     # « efface ça » puis la même phrase : une correction, pas une erreur
         self.last_heard = phrase
         self._show("commande", phrase)
         if phrase in sysmap:
@@ -988,6 +999,130 @@ class Engine:
         except Exception:
             log.exception("Pastilles numérotées")
 
+    # -- « Vouliez-vous dire ? » : la même erreur redite --------------------
+    _CHOICE_EXCLUDED = {"arreter_pc", "redemarrer_pc", "quitter_application", "confirmer", "annuler_arret",
+                        "effacer", "mal_compris"}
+
+    def _offer_commands(self, text: str, hwnd: int, cmds: dict, sysmap: dict) -> bool:
+        """Whisper donne la même phrase courte deux fois de suite, sans commande : il se trompe
+        sans doute de la même façon. Au lieu de la retaper, on propose les 3 commandes les plus
+        proches (fenêtre, « numéro 1 »…), plus « écrire le texte »."""
+        from rapidfuzz import fuzz
+        ccfg = self.cfg.section("commandes") if hasattr(self.cfg, "section") else {}
+        if not ccfg.get("proposer_si_repete", True) or self.text is None:
+            return False
+        norm = normalize_phrase(self.text.apply_vocab(text))
+        if not norm or len(norm.split()) > int(ccfg.get("mots_max", 6)):
+            return False
+        now, prev = time.time(), self._miss
+        self._miss = (now, norm)
+        if not prev or now - prev[0] > 30 or fuzz.ratio(prev[1], norm) < 75:
+            return False
+        options = self._closest_options(norm, cmds, sysmap)
+        if not options:
+            return False
+        self._miss = None
+        options.append({"label": f"écrire « {text.strip()} »", "texte": text})
+        log.info("Même phrase redite (« %s ») : choix proposés %s", text, [o["label"] for o in options])
+        self._cmd_choice = {"options": options, "hwnd": hwnd, "jusqua": now + 30, "entendu": text}
+        try:
+            from . import choix_ui
+            choix_ui.show(self, text, options)
+        except Exception:
+            log.exception("Fenêtre des choix")
+        self._show("commande", "Vouliez-vous dire ? " + " / ".join(
+            f"{i} : {o['label']}" for i, o in enumerate(options, 1)))
+        return True
+
+    def _closest_options(self, norm: str, cmds: dict, sysmap: dict, k: int = 3) -> list[dict]:
+        """Les k commandes (ou programmes pour « ouvrir … ») les plus proches, à l'écrit comme
+        à l'oreille (forme phonétique) ; phrase entière, pas un morceau."""
+        from rapidfuzz import fuzz
+        from .commands import phonetic
+
+        def sounds(a: str) -> str:
+            return phonetic(a).replace(" ", "")
+
+        def score(a: str, b: str) -> float:
+            return max(fuzz.ratio(a, b), fuzz.ratio(sounds(a), sounds(b)))
+        scored = []
+        target = lists.parse_open(norm)
+        if target and self.apps.entries:
+            names = {e["nom"] for e in self.apps.entries if e.get("nom")}
+            for name in names:
+                sc = score(target, normalize_phrase(name))
+                if sc >= 55:
+                    scored.append((sc, {"label": f"ouvrir {name}", "ouvrir": name}))
+        # « tape un trait » doublonne « tape trait » : on garde la forme courte
+        lst = {p for p in self._list_phrases if " un " not in f" {p} "}
+        choices = set(cmds) | {p for p, a in sysmap.items() if a not in self._CHOICE_EXCLUDED} | lst
+        if target:                       # « ouvrir … » : les programmes et les commandes « ouvrir … »
+            choices = {c for c in choices if lists.parse_open(c)}
+        seen = set()
+        for phrase in sorted(choices, key=lambda c: -score(norm, normalize_phrase(c))):
+            sc = score(norm, normalize_phrase(phrase))
+            if sc < 55 or len(seen) >= 2 * k:
+                break
+            try:
+                key = self._command_key(phrase)
+            except Exception:
+                key = phrase
+            if key in seen:
+                continue
+            seen.add(key)
+            scored.append((sc, {"label": phrase, "commande": phrase}))
+        scored.sort(key=lambda x: -x[0])
+        return [o for _, o in scored[:k]]
+
+    def pick_command_choice(self, n: int) -> bool:
+        """Choix n (1, 2…) dans la fenêtre « Vouliez-vous dire ? » ; 0 = annuler."""
+        with self._lock:
+            c = self._cmd_choice
+            if not c:
+                return False
+            if n == 0 or time.time() > c["jusqua"]:
+                self._close_cmd_choice()
+                self._show("ignore", "Choix annulé")
+                return True
+            if n > len(c["options"]):
+                self._sound("erreur")
+                self._show("ignore", f"Pas de numéro {n} : de 1 à {len(c['options'])}")
+                return True
+            opt = c["options"][n - 1]
+            self._close_cmd_choice()
+            log.info("Vouliez-vous dire : numéro %d -> %s", n, opt["label"])
+            hwnd = c["hwnd"]
+            if hwnd and winapi.foreground_window() != hwnd:
+                winapi.activate(hwnd)
+            exe = winapi.window_exe(hwnd)
+            if "texte" in opt:
+                prev, space_before = self._prev(hwnd)
+                out = self.text.process(opt["texte"], prev, space_before=space_before)
+                self.insert(out, hwnd, exe)
+            elif "ouvrir" in opt:
+                self._open_program(normalize_phrase(opt["ouvrir"]))
+            else:
+                p = opt["commande"]
+                sysmap = self.cfg.system_phrases()
+                cmds = self.cfg.commands_for(exe)
+                if p in sysmap or p in cmds:
+                    self._execute(p, sysmap, cmds)
+                else:
+                    steps = self._list_phrases.get(p) or lists.parse_key(p)
+                    if steps:
+                        self._run_list(steps, p)
+            self._notify()
+            return True
+
+    def _close_cmd_choice(self) -> None:
+        if self._cmd_choice:
+            self._cmd_choice = None
+            try:
+                from . import choix_ui
+                choix_ui.close()
+            except Exception:
+                log.exception("Fenêtre des choix")
+
     def _clear_choice(self) -> None:
         if getattr(self, "_choice", None):
             self._choice = None
@@ -1000,6 +1135,14 @@ class Engine:
     def _take_choice(self, text: str, final: bool) -> bool:
         """Si des pastilles attendent un numéro : « numéro 2 » clique le 2e élément, « annuler »
         les retire. `final` : rien d'autre ne sera essayé (on retire alors les pastilles)."""
+        cc = self._cmd_choice
+        if cc:
+            if time.time() > cc["jusqua"]:
+                self._close_cmd_choice()
+            else:
+                n = lists.parse_choice(text)
+                if n is not None:
+                    return self.pick_command_choice(n)
         c = getattr(self, "_choice", None)
         if not c:
             return False
