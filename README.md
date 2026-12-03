@@ -301,12 +301,15 @@ Menu de l'icône → **Votre voix** → **Apprendre un son…** (ou « apprendre
 3. **Essayer** : faites le son, Vocea dit lequel il reconnaît (sans rien lancer), et à quelle
    distance de vos prises.
 
-Les phrases déjà dites dans « Enregistrer des phrases » avec exactement le nom du son comptent
-comme prises (vos « pam » servent tout de suite). Les autres enregistrements courts servent
+Les phrases déjà dites dans « Enregistrer des phrases » avec le nom du son comptent comme
+prises, à l'orthographe près (« Click » reprend vos « clic »). Plusieurs sons peuvent lancer la
+même commande (« pam », un bip et « Click » → pam) : ils ne se gênent pas, pas plus que vos
+alias (« glorbaf » ne bloque pas « glorbix »). Les autres enregistrements courts servent
 d'exemples **à ne pas confondre** : un son n'est lancé que s'il est proche de ses prises **et**
 nettement plus proche que tout le reste ; sinon, Vosk et Whisper prennent le relais comme
 avant. Il faut au moins 3 prises. *Effacer la dernière prise*, *Réécouter*, *Supprimer ce son*
-(confirmé par le bouton ou « je confirme »). Un son peut aussi réveiller Vocea (commande « au
+(confirmé par le bouton ou « je confirme »). Le journal note chaque son reconnu ou écarté, avec
+sa distance et le rival le plus proche, et chaque essai. Un son peut aussi réveiller Vocea (commande « au
 travail »). Choisissez des sons bien distincts : « toc » se confond avec « tac » et « top ».
 
 Mesuré sur 620 enregistrements courts (chaque prise comparée aux autres) : pam, clic, bim,

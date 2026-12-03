@@ -264,3 +264,52 @@ def test_fenetre_apprendre_un_son(tk_root, monkeypatch, tmp_path):
     assert e.sons.get("bip") is None and e.voice_hooks == {}
     boutons["Fermer"].invoke()
     assert not top.winfo_exists()
+
+
+def test_meme_mot_autre_orthographe(tmp_path):
+    """« Click » appris : les « clic » de « Enregistrer des phrases » sont ses prises, pas des rivaux."""
+    assert sons_appris.canon("Click") == sons_appris.canon("clic.") == "clic"
+    for a in takes(bip, 4, f=1000.0):
+        collecte.save_sample(a, "clic", "", "enregistrements")
+    bank = SoundBank(tmp_path / "sons").load()
+    bank.set_sound("Click", "pam")
+    assert len(bank.get("Click")["prises"]) == 4 and bank.others == []
+
+
+def test_meme_commande_pas_rival(tmp_path):
+    """Deux sons (ou un enregistrement) qui lancent la même commande ne se bloquent pas :
+    « bip » et « Click » -> pam ; « glorbaf », alias de « glorbix », ne bloque pas « glorbix »."""
+    for a in takes(bip, 4, f=1000.0):
+        collecte.save_sample(a, "zigouplouf", "", "enregistrements")   # même son, autre texte
+    bank = SoundBank(tmp_path / "sons").load()
+    for a in takes(bip, 5, f=1003.0):
+        bank.add_take("bip", a)
+    bank.set_sound("bip", "pam")
+    assert bank.match(bip(1001.0)) is None                  # « zigouplouf » trop proche : rival
+    assert bank.last["rival"] == "zigouplouf"
+    bank.command_key = lambda p: "clic gauche" if sons_appris.canon(p) in ("pam", "zigouplouf") else p
+    hit = bank.match(bip(1001.0))
+    assert hit and hit["commande"] == "pam"
+    for a in takes(bip, 5, f=997.0):
+        bank.add_take("Click", a)
+    bank.set_sound("Click", "pam")
+    assert bank.match(bip(1000.0))["commande"] == "pam"     # bip et Click : même commande
+
+
+def test_cle_de_commande_suit_les_alias(monkeypatch, tmp_path):
+    e, touches, out = moteur(monkeypatch, tmp_path, {"glorbix": {"touches": "enter"},
+                                                    "glorbaf": {"commande": "glorbix"},
+                                                    "pam": {"souris": "clic"}})
+    e._list_phrases = lists.vosk_phrases()
+    assert e._command_key("glorbaf") == e._command_key("glorbix") == e._command_key("tape entrée")
+    assert e._command_key("pam") != e._command_key("glorbix")
+
+
+def test_dernier_calcul_oublie_si_son_trop_long(tmp_path):
+    bank = SoundBank(tmp_path / "sons")
+    for a in takes(bip, 4, f=1000.0):
+        bank.add_take("bip", a)
+    bank.match(bip(1500.0))
+    assert bank.last is not None
+    bank.match(np.concatenate([bip()] * 8))
+    assert bank.last is None                     # le journal ne montre pas un ancien calcul
