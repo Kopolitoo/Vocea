@@ -90,8 +90,9 @@ Vocea écoute.
 ## Commandes à listes et fenêtres (intégrées)
 
 - **Taper une touche** : « tapez entrée » (ou « taper un trait »), « touche tabulation », « appuie sur échap »,
-  « tape bas trois fois », « tape F5 » ; combinaisons : « contrôle s »,
-  « taper contrôle maj sierra », « alt F4 ».
+  « tape bas trois fois », « tape F5 », « tapez page suivante » / « page précédente » ;
+  combinaisons : « contrôle s », « taper contrôle maj sierra », « alt F4 »,
+  « tapez maj page suivante ».
 - **Taper un symbole, une lettre, un chiffre** : « tape moins » (-), « tape underscore » (_), « tape arobase »,
   « tape parenthèse ouvrante », « tape B », « taper maj bé » (B), « taper maj i grec » (Y), « tape e accent aigu »,
   « tape sept », « taper un » (le chiffre 1, comme « taper 1 »).
@@ -187,7 +188,8 @@ sans tenir compte des accents ni des majuscules.
 ## Configuration (dossier `config/`, rechargée automatiquement à l'enregistrement)
 
 - `commandes_vocea.yaml` — commandes **fournies avec Vocea** (raccourcis courants :
-  copie ça, nouvel onglet, fermer l'onglet, afficher toutes les fenêtres, clics…).
+  copie ça, nouvel onglet, fermer l'onglet, afficher toutes les fenêtres, « sélectionne la
+  ligne », clics…).
   Publié sur GitHub : rien de personnel ici. Dans l'éditeur, une commande fournie se
   désactive ; si vous la modifiez, votre version va dans `commandes.yaml`.
 - `commandes.yaml` — **vos** commandes : texte, raccourcis, souris, macros,

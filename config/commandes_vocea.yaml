@@ -45,6 +45,8 @@ commandes:
     touches: ctrl+z
   tout sélectionner:
     touches: ctrl+a
+  sélectionne la ligne:        # début de la ligne, puis Maj+Fin
+    touches: home shift+end
   enregistre:
     touches: ctrl+s
   touche entrée:
