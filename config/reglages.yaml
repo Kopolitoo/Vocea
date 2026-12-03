@@ -64,6 +64,7 @@ commandes_systeme:
   # collecte de votre voix (pour mieux la reconnaître) : corriger la dernière phrase, enregistrer des phrases
   mal_compris: ["mal compris", "c'est mal compris", "corrige la phrase"]
   enregistrer_phrases: ["enregistrer des phrases", "enregistre des phrases"]
+  apprendre_son: ["apprendre un son", "apprends un son"]   # un mot court ou un bruit qui lance une commande
 
 texte:
   injection: presse_papiers   # presse_papiers (fiable : collage, presse-papiers restauré, hors historique Win+V)
@@ -139,6 +140,14 @@ collecte:
   corrections: true           # « efface ça » puis redicté : garde l'audio effacé et le bon texte
   delai_correction_s: 30      # la nouvelle dictée doit suivre « efface ça » dans ce délai
   repetitions: 5              # « Enregistrer des phrases » : nombre de fois où chaque phrase est dite
+
+# Sons appris par cœur (fenêtre « Apprendre un son ») : un mot court (« pam ») ou un bruit
+# (bip, note à la bouche, claquement de consonne) comparé à vos propres prises, avant Vosk et Whisper
+sons_appris:
+  actif: true
+  seuil: 0.2                  # distance maximale avec vos prises (plus petit = plus strict)
+  duree_max_s: 2.0            # au-delà, ce n'est pas un son court : Vosk et Whisper s'en chargent
+  prises: 10                  # nombre de prises proposé quand vous apprenez un son
 
 # Lecture guidée (menu de l'icône)
 lecture:

@@ -16,6 +16,7 @@ from .collecte import CorrectionTracker
 from .audio import AudioListener
 from . import actions as actions_mod
 from . import sounds
+from .sons_appris import SoundBank
 from . import lists
 from .commands import VoskGrammar, match_text, split_commands
 from .config import MODELS_DIR, Config, normalize_phrase
@@ -73,6 +74,10 @@ class Engine:
                                           delay_s=float(col.get("delai_correction_s", 30)))
         self.last_dictation: tuple | None = None   # (audio, texte Whisper) de la dernière dictée
         self.voice_hooks: dict = {}      # phrase -> action, le temps qu'une fenêtre l'attend (« valider »)
+        self._learn_transcribe = True    # apprentissage d'un son : pas besoin de Whisper
+        # sons appris par cœur (« pam », un bip, un claquement…) : fenêtre « Apprendre un son »
+        self.sons = SoundBank(max_s=float((cfg.section("sons_appris") if hasattr(cfg, "section") else {})
+                                          .get("duree_max_s", 2.0)))
 
     # -- état et notifications -------------------------------------------
     def add_listener(self, cb) -> None:
@@ -151,6 +156,10 @@ class Engine:
             self.vosk = VoskGrammar(vosk_dir)
             self.text = TextProcessor(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
             self._rebuild_grammar()
+            try:
+                self.sons.load()
+            except Exception:
+                log.exception("Sons appris non chargés")
             self.audio = AudioListener(self.cfg.section("detection_parole"), device=self._mic_device())
             if not self.muted:
                 self.audio.start()
@@ -451,13 +460,19 @@ class Engine:
 
         cb = self._learn_cb
         if cb is not None:  # apprentissage : on transcrit sans rien taper ni exécuter
-            text, _ = self.asr.transcribe(seg, hotwords=self.cfg.hotwords())
-            log.info("Apprentissage, entendu : %s", text)
+            text = ""
+            if self._learn_transcribe:
+                text, _ = self.asr.transcribe(seg, hotwords=self.cfg.hotwords())
+                log.info("Apprentissage, entendu : %s", text)
             cb(seg, text)
             return
 
+        hit = self._match_sound(seg)
         if self.state == ASLEEP:
             wake = {p for p, a in sysmap.items() if a == "reveil"}
+            if hit and normalize_phrase(hit["commande"]) in wake:
+                self.set_state(ACTIVE)
+                return
             phrase, conf = self.vosk.recognize(seg, wake_only=True)
             if not (phrase in wake and conf >= conf_min) and dur <= 2.5:
                 text, _ = self.asr.transcribe(seg)
@@ -468,6 +483,10 @@ class Engine:
         if self.state != ACTIVE:
             return
         self._resolve_pending(dur, info)
+
+        # 0) son appris par cœur : comparé à vos propres prises, avant toute devinette
+        if hit and self._run_sound(hit, seg, info, sysmap, cmds, hwnd, exe):
+            return
 
         # 1) commande rapide via Vosk
         if dur <= float(ccfg.get("duree_max_s", 4.0)):
@@ -646,6 +665,44 @@ class Engine:
                 time.sleep(0.05)
                 self._execute(p, sysmap, cmds)
         self._notify()
+
+    def _match_sound(self, seg) -> dict | None:
+        scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
+        if not scfg.get("actif", True) or not self.sons.sounds:
+            return None
+        t0 = time.perf_counter()
+        try:
+            hit = self.sons.match(seg, seuil=float(scfg.get("seuil", 0.2)))
+        except Exception:
+            log.exception("Sons appris : comparaison impossible")
+            return None
+        last = self.sons.last
+        if last and not hit and last["distance"] <= float(scfg.get("seuil", 0.2)) * 1.5:
+            log.info("Son « %s » proche mais pas retenu (distance %.3f, autre chose à %.3f)",
+                     last["nom"], last["distance"], last["suivant"])
+        if hit:
+            hit["ms"] = (time.perf_counter() - t0) * 1000
+        return hit
+
+    def _run_sound(self, hit: dict, seg, info: dict, sysmap: dict, cmds: dict, hwnd: int, exe: str) -> bool:
+        """Lance la commande d'un son appris. False si cette commande n'existe pas (ici)."""
+        p = normalize_phrase(hit["commande"])
+        log.info("Son appris « %s » (distance %.3f, autre chose à %.3f, %.0f ms) -> %s",
+                 hit["nom"], hit["distance"], hit["suivant"], hit.get("ms", 0), p)
+        self._diag(seg, info, type="son", son=hit["nom"], commande=p, distance=hit["distance"], app=exe)
+        if p in sysmap or p in cmds:
+            self._execute(p, sysmap, cmds)
+            return True
+        if self.text is not None and p in self.text.punct_phrases:
+            self._show("commande", p)
+            self._insert_punct(p, hwnd, exe)
+            return True
+        steps = self._list_phrases.get(p) or lists.parse_key(p)
+        if steps:
+            self._run_list(steps, p)
+            return True
+        log.warning("Son « %s » : commande « %s » introuvable", hit["nom"], hit["commande"])
+        return False
 
     def _diag(self, seg, info: dict, **fields) -> None:
         """Enregistrement optionnel (menu → diagnostic) : audio + ce que Vocea en a fait."""
@@ -1013,8 +1070,10 @@ class Engine:
                 log.info("Quitter %s : %d fenêtre(s) fermée(s)", exe, n)
         self.reset_context()
 
-    def start_learning(self, callback) -> None:
-        """Les prochaines prises de parole sont envoyées à `callback(audio, texte)`."""
+    def start_learning(self, callback, transcribe: bool = True) -> None:
+        """Les prochaines prises de parole sont envoyées à `callback(audio, texte)`
+        (texte vide si `transcribe` est faux : apprentissage d'un son)."""
+        self._learn_transcribe = transcribe
         self._learn_cb = callback
         if self.muted:
             self.set_muted(False)

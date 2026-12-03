@@ -252,7 +252,7 @@ def vosk_phrases() -> dict[str, list[dict]]:
 
 
 # ======================================================================= ouvrir un programme
-OPEN_TRIGGERS = {"ouvre", "ouvrir", "ouvrez", "lance", "lancer", "lancez", "demarre", "demarrer", "demarrez"}
+OPEN_TRIGGERS = {"ouvre", "ouvrir", "ouvrez", "open", "lance", "lancer", "lancez", "demarre", "demarrer", "demarrez"}
 OPEN_FILLERS = {"le", "la", "les", "l", "un", "une", "programme", "logiciel", "application", "appli",
                 "dossier", "fichier", "raccourci", "document", "du", "de"}
 VENDORS = {"google", "microsoft", "adobe", "mozilla", "apple"}

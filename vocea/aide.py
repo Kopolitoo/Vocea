@@ -35,6 +35,7 @@ SYSTEM_HELP = {
     "aide_memoire": ("Vocea", "Ouvre cet aide-mémoire"),
     "mal_compris": ("Correction", "Corrige la dernière phrase : sa voix et le bon texte sont gardés pour apprendre"),
     "enregistrer_phrases": ("Vocea", "Enregistrer des phrases dites plusieurs fois, pour mieux reconnaître votre voix"),
+    "apprendre_son": ("Vocea", "Apprendre un mot court ou un bruit (bip, note, claquement) qui lance une commande"),
     "enregistrer_macro": ("Macros", "Commence à enregistrer vos gestes (souris, clavier)"),
     "fin_macro": ("Macros", "Termine l'enregistrement de la macro"),
     "rejouer_macro": ("Macros", "Rejoue la dernière macro enregistrée"),

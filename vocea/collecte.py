@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 DATA_DIR = ROOT / "data"
 COLLECTE_DIR = DATA_DIR / "collecte"
 # autres enregistrements déjà présents, comptés dans le total
-AUTRES_DOSSIERS = ("prononciations", "lecture")
+AUTRES_DOSSIERS = ("prononciations", "lecture", "sons")
 
 
 def save_sample(audio: np.ndarray, written: str, heard: str, source: str,

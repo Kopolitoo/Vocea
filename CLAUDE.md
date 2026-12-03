@@ -38,6 +38,8 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
 - `evaluation.py` : analyse des lectures guidées (taux d'erreur).
 - `collecte.py`, `collecte_ui.py` : exemples de sa voix (son + bon texte) dans `data/collecte/` :
   corrections après « efface ça », « mal compris », « enregistrer des phrases » (étape 4).
+- `sons_appris.py`, `sons_ui.py` : sons appris par cœur (mot court, bip, claquement) comparés
+  par DTW à ses prises dans `data/sons/`, avant Vosk ; fenêtre « Apprendre un son ».
 
 ## Travailler
 
