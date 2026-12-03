@@ -55,6 +55,7 @@ KEYS = {
     "droite": "right", "fleche droite": "right", "fleche de droite": "right",
     "debut": "home", "origine": "home", "home": "home", "fin": "end", "end": "end",
     "page haut": "pageup", "page up": "pageup", "page bas": "pagedown", "page down": "pagedown",
+    "page suivante": "pagedown", "page precedente": "pageup",   # « tapez maj page suivante »
     "menu": "apps", "impression ecran": "printscreen", "verrouillage majuscule": "capslock",
 }
 NUMBERS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8,

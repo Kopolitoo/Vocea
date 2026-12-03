@@ -257,3 +257,20 @@ def test_tapentre_dit_d_un_trait():
     for t in ("Tapez en entrée.", "Tapé à entrer.", "Tapez à entrée"):
         assert parse_key(t) == [{"touches": "enter"}], t
     assert parse_key("taper a") == [{"texte": "a"}]            # la lettre a reste la lettre a
+
+
+def test_page_suivante_et_precedente():
+    """« tapez page suivante », « tapez maj page suivante » (demande du 03/12/2026)."""
+    from vocea import lists
+    assert lists.parse_key("tapez page suivante") == [{"touches": "pagedown"}]
+    assert lists.parse_key("Tapez maj page suivante.") == [{"touches": "shift+pagedown"}]
+    assert lists.parse_key("taper page précédente") == [{"touches": "pageup"}]
+    assert "tape page suivante" in lists.vosk_phrases()
+
+
+def test_selectionne_la_ligne():
+    from vocea.commands import match_text
+    from vocea.config import Config
+    cmds = Config().commands_for(None)
+    assert cmds["sélectionne la ligne"] == {"touches": "home shift+end"}
+    assert match_text("Sélectionnez la ligne.", set(cmds), 90) == "sélectionne la ligne"
