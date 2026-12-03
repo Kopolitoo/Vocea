@@ -54,6 +54,7 @@ DEFAULT_SETTINGS: dict = {
         "seuil_flou": 90,
         "mots_max": 6,
         "commande_seule": False,
+        "proposer_si_repete": True,
     },
     "commandes_systeme": {
         "reveil": ["au travail"],

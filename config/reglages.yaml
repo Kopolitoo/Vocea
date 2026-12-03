@@ -32,6 +32,7 @@ commandes:
   seuil_flou: 90              # tolérance de la reconnaissance des commandes via Whisper (0-100)
   mots_max: 6
   commande_seule: false       # true : une commande n'est exécutée que dite seule, entre deux pauses
+  proposer_si_repete: true    # même phrase courte redite sans commande : fenêtre des 3 commandes proches
                               # (sinon « ça marche, tapez entrée » d'un trait tape le texte puis Entrée)
 
 # Commandes intégrées (toujours disponibles). Plusieurs formulations possibles.
