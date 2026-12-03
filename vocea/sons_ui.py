@@ -236,13 +236,16 @@ def _build(master, engine: "Engine") -> None:
                 elif st["mode"] == "try":
                     hit = bank.match(audio, seuil=float(scfg.get("seuil", 0.2)))
                     last = bank.last
+                    log.info("Essayer un son : %s", {k: (round(v, 3) if isinstance(v, float) else v)
+                                                     for k, v in (last or {}).items()} or "rien")
                     if hit:
                         status.set(f"Reconnu : « {hit['nom']} » → {hit['commande']}   "
                                    f"(distance {hit['distance']:.2f}). Refaites un son, ou « Arrêter l'essai ».")
                     elif last:
                         status.set(f"Pas reconnu. Le plus proche : « {last['nom']} » (distance "
                                    f"{last['distance']:.2f}, il faut moins de {float(scfg.get('seuil', 0.2)):.2f} "
-                                   f"et nettement moins qu'autre chose à {last['suivant']:.2f}).")
+                                   f"et nettement moins que « {last.get('rival', '')} » à "
+                                   f"{last['suivant']:.2f}).")
                     else:
                         status.set("Pas reconnu (son trop court, trop long, ou pas assez de prises).")
         except queue.Empty:

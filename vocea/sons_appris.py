@@ -111,6 +111,13 @@ def distances(f: np.ndarray, templates: list[np.ndarray]) -> np.ndarray:
     return out
 
 
+def canon(text: str) -> str:
+    """Même mot à l'orthographe près : « Click » = « clic », « Pam. » = « pam »."""
+    s = strip_accents(str(text).lower())
+    s = re.sub(r"ck|qu|k", "c", s)
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+
 # ------------------------------------------------------------------ fichiers
 def slug(nom: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "_", strip_accents(nom.lower())).strip("_")
@@ -141,6 +148,9 @@ class SoundBank:
         self.others: list[tuple[str, np.ndarray]] = []   # (texte, empreinte) : à ne pas confondre
         self._lock = threading.RLock()
         self.last: dict | None = None          # dernier calcul (journal, « Essayer »)
+        # clé d'une commande : deux phrases qui font la même chose ont la même clé (le moteur
+        # la remplace pour suivre vos alias : « pagoda » -> pacata -> Entrée = « tape entrée »)
+        self.command_key = canon
 
     @property
     def folder(self) -> Path:
@@ -160,13 +170,13 @@ class SoundBank:
                     if f is not None:
                         prises.append((p, f))
                 sounds.append({"nom": nom, "commande": str(rec.get("commande", nom)).strip(), "prises": prises})
-            names = {normalize_phrase(s["nom"]): s for s in sounds}
+            names = {canon(s["nom"]): s for s in sounds}
             others = []
             for r in collecte.load_samples():
                 f = self._feat_file(r["chemin"])
                 if f is None:
                     continue
-                s = names.get(normalize_phrase(r.get("ecrit", "")))
+                s = names.get(canon(r.get("ecrit", "")))
                 if s is not None:
                     s["prises"].append((r["chemin"], f))      # déjà dit dans « Enregistrer des phrases »
                 else:
@@ -213,16 +223,26 @@ class SoundBank:
         key = normalize_phrase(nom)
         return next((s for s in self.sounds if normalize_phrase(s["nom"]) == key), None)
 
+    def _same(self, sound: dict, text: str) -> bool:
+        """Cet enregistrement (ou ce son) dit-il la même chose que `sound` ? Même mot, ou une
+        phrase qui lance la même commande : ce n'est pas un rival."""
+        if canon(text) == canon(sound["nom"]):
+            return True
+        try:
+            return self.command_key(text) == self.command_key(sound["commande"])
+        except Exception:
+            return False
+
     def set_sound(self, nom: str, commande: str) -> dict:
         """Crée le son (ou change sa commande)."""
         with self._lock:
             s = self.get(nom)
             if s is None:
                 s = {"nom": nom.strip(), "commande": commande.strip(), "prises": []}
-                key = normalize_phrase(nom)
+                key = canon(nom)
                 # ses enregistrements déjà faits dans « Enregistrer des phrases » deviennent des prises
-                s["prises"] = [(None, f) for texte, f in self.others if texte == key]
-                self.others = [(texte, f) for texte, f in self.others if texte != key]
+                s["prises"] = [(None, f) for texte, f in self.others if canon(texte) == key]
+                self.others = [(texte, f) for texte, f in self.others if canon(texte) != key]
                 self.sounds.append(s)
             else:
                 s["commande"] = commande.strip()
@@ -277,7 +297,9 @@ class SoundBank:
     # ---------------------------------------------------------------- reconnaissance
     def match(self, audio: np.ndarray, seuil: float = 0.2, min_prises: int = 3) -> dict | None:
         """Le son appris le plus proche, s'il est assez proche et plus proche que tout le reste :
-        {"nom", "commande", "distance", "suivant"} ; sinon None (Vosk et Whisper prennent le relais)."""
+        {"nom", "commande", "distance", "suivant", "rival"} ; sinon None (Vosk et Whisper prennent
+        le relais). Un son ou un enregistrement qui lance la même commande n'est pas un rival."""
+        self.last = None
         if len(audio) / SR > self.max_s:
             return None
         with self._lock:
@@ -287,7 +309,7 @@ class SoundBank:
             f = features(audio)
             if f is None:
                 return None
-            tpl, owner = [], []
+            tpl, owner, texts = [], [], []
             for i, s in enumerate(sounds):
                 for _, t in s["prises"]:
                     tpl.append(t)
@@ -298,6 +320,7 @@ class SoundBank:
                 for j in near:
                     tpl.append(self.others[j][1])
                     owner.append(-1)
+                    texts.append(self.others[j][0])
             d = distances(f, tpl)
         owner = np.array(owner)
         best_by = []
@@ -305,12 +328,18 @@ class SoundBank:
             ds = np.sort(d[owner == i])
             best_by.append(float(ds[:2].mean()))                # les deux prises les plus proches
         i = int(np.argmin(best_by))
-        dist = best_by[i]
-        rivals = [b for k, b in enumerate(best_by) if k != i]
-        if (owner == -1).any():
-            rivals.append(float(np.sort(d[owner == -1])[:2].mean()))
-        nxt = min(rivals) if rivals else _FAR
-        res = {"nom": sounds[i]["nom"], "commande": sounds[i]["commande"], "distance": dist, "suivant": nxt}
+        dist, win = best_by[i], sounds[i]
+        rivals = [(b, sounds[k]["nom"]) for k, b in enumerate(best_by)
+                  if k != i and not self._same(win, sounds[k]["commande"]) and not self._same(win, sounds[k]["nom"])]
+        od = d[owner == -1]
+        by_text: dict[str, list[float]] = {}
+        for t, x in zip(texts, od):
+            if not self._same(win, t):
+                by_text.setdefault(t, []).append(float(x))
+        for t, xs in by_text.items():
+            rivals.append((float(np.mean(sorted(xs)[:2])), t))
+        nxt, rival = min(rivals) if rivals else (_FAR, "")
+        res = {"nom": win["nom"], "commande": win["commande"], "distance": dist, "suivant": nxt, "rival": rival}
         self.last = res
         if dist > seuil or nxt <= dist * MARGE:
             return None

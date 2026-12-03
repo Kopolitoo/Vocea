@@ -156,6 +156,7 @@ class Engine:
             self.vosk = VoskGrammar(vosk_dir)
             self.text = TextProcessor(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
             self._rebuild_grammar()
+            self.sons.command_key = self._command_key
             try:
                 self.sons.load()
             except Exception:
@@ -678,17 +679,38 @@ class Engine:
             return None
         last = self.sons.last
         if last and not hit and last["distance"] <= float(scfg.get("seuil", 0.2)) * 1.5:
-            log.info("Son « %s » proche mais pas retenu (distance %.3f, autre chose à %.3f)",
-                     last["nom"], last["distance"], last["suivant"])
+            log.info("Son « %s » proche mais pas retenu (distance %.3f, « %s » à %.3f)",
+                     last["nom"], last["distance"], last.get("rival", ""), last["suivant"])
         if hit:
             hit["ms"] = (time.perf_counter() - t0) * 1000
         return hit
 
+    def _command_key(self, phrase: str) -> str:
+        """Même clé pour deux phrases qui font la même chose (alias, « pacata » = « tape entrée »)."""
+        from .sons_appris import canon
+        p = normalize_phrase(phrase)
+        sysmap = self.cfg.system_phrases()
+        cmds = self.cfg.commands_for(None)
+        for _ in range(5):                       # alias : {"commande": "pacata"}
+            spec = cmds.get(p)
+            if isinstance(spec, dict) and set(spec) == {"commande"}:
+                p = normalize_phrase(str(spec["commande"]))
+            else:
+                break
+        if p in sysmap:
+            return "systeme:" + sysmap[p]
+        spec = cmds.get(p) or self._list_phrases.get(p) or lists.parse_key(p)
+        if spec:
+            steps = spec if isinstance(spec, list) else [spec]
+            return repr([{str(k): str(v).lower().replace(" ", "") for k, v in st.items()}
+                         if isinstance(st, dict) else str(st) for st in steps])
+        return canon(p)
+
     def _run_sound(self, hit: dict, seg, info: dict, sysmap: dict, cmds: dict, hwnd: int, exe: str) -> bool:
         """Lance la commande d'un son appris. False si cette commande n'existe pas (ici)."""
         p = normalize_phrase(hit["commande"])
-        log.info("Son appris « %s » (distance %.3f, autre chose à %.3f, %.0f ms) -> %s",
-                 hit["nom"], hit["distance"], hit["suivant"], hit.get("ms", 0), p)
+        log.info("Son appris « %s » (distance %.3f, « %s » à %.3f, %.0f ms) -> %s",
+                 hit["nom"], hit["distance"], hit.get("rival", ""), hit["suivant"], hit.get("ms", 0), p)
         self._diag(seg, info, type="son", son=hit["nom"], commande=p, distance=hit["distance"], app=exe)
         if p in sysmap or p in cmds:
             self._execute(p, sysmap, cmds)
