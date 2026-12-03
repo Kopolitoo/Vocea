@@ -104,7 +104,8 @@ DEFAULT_SETTINGS: dict = {
     "vignette": {"afficher": True, "duree_s": 4, "x": None, "y": None, "opacite": 0.93},
     "collecte": {"corrections": True, "delai_correction_s": 30, "repetitions": 5},
     "lecture": {"decompte_s": 3},
-    "sons_appris": {"actif": True, "seuil": 0.2, "duree_max_s": 2.0, "prises": 10},
+    "sons_appris": {"actif": True, "seuil": 0.2, "duree_max_s": 2.0, "prises": 10, "apprendre_en_route": True,
+                    "confiance_vosk": 0.95, "garder_hesitations": True},
     "demarrage": {"etat": "actif"},
     "sons": True,
 }

@@ -313,3 +313,46 @@ def test_dernier_calcul_oublie_si_son_trop_long(tmp_path):
     assert bank.last is not None
     bank.match(np.concatenate([bip()] * 8))
     assert bank.last is None                     # le journal ne montre pas un ancien calcul
+
+
+def test_prises_apprises_en_route_limitees(tmp_path, monkeypatch):
+    monkeypatch.setattr(sons_appris, "AUTO_MAX", 3)
+    bank = SoundBank(tmp_path / "sons")
+    for a in takes(bip, 2, f=1000.0):
+        bank.add_take("bip", a)
+    for a in takes(bip, 5, f=1000.0):
+        bank.add_take("bip", a, auto=True)
+    dossier = tmp_path / "sons" / "bip"
+    assert len(list(dossier.glob("auto_*.wav"))) == 3            # les plus anciennes oubliées
+    assert len(list(dossier.glob("*.wav"))) == 5 and len(bank.get("bip")["prises"]) == 5
+
+
+def test_pam_sur_pour_vosk_devient_une_prise(monkeypatch, tmp_path):
+    """Vosk est sûr de « pam » mais le son appris ne l'a pas reconnu : ce pam devient une prise."""
+    e, touches, out = moteur(monkeypatch, tmp_path, {"pam": {"touches": "ctrl+z"}})
+    for a in takes(glissando, 4, f0=300.0, f1=900.0):
+        e.sons.add_take("pam", a)
+    e.sons.set_sound("pam", "pam")
+
+    class VoskSur:
+        def recognize(self, seg, wake_only=False):
+            return "pam", 0.98
+    e.vosk = VoskSur()
+    e.handle(bip(1000.0), {"voix_ms": 300, "proba_moy": 0.9, "fin": 1.0})
+    assert touches == ["ctrl+z"]
+    assert len(list((tmp_path / "sons" / "pam").glob("auto_*.wav"))) == 1
+    e.cfg.settings["sons_appris"] = {"apprendre_en_route": False}
+    e.handle(bip(1000.0), {"voix_ms": 300, "proba_moy": 0.9, "fin": 2.0})
+    assert len(list((tmp_path / "sons" / "pam").glob("auto_*.wav"))) == 1
+
+
+def test_sons_hesitants_gardes(tmp_path, monkeypatch):
+    monkeypatch.setattr(sons_appris, "VERIFIER_MAX", 2)
+    bank = SoundBank(tmp_path / "sons")
+    for i in range(3):
+        bank.save_hesitation(bip(), {"nom": "pam", "distance": 0.11, "rival": "point", "suivant": 0.12})
+    dossier = tmp_path / "sons" / "_a_verifier"
+    assert len(list(dossier.glob("*.wav"))) == 2
+    lignes = [json.loads(l) for l in (dossier / "index.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert len(lignes) == 3 and lignes[0]["rival"] == "point"
+    assert SoundBank(tmp_path / "sons").load().sounds == []       # pas pris pour un son

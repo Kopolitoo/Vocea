@@ -32,6 +32,8 @@ SR = 16000
 _N_FFT, _HOP, _N_MELS = 400, 160, 40         # fenêtres de 25 ms tous les 10 ms
 _FAR = 9.0                                   # distance « rien à voir »
 TRIM_DB = 25.0                               # silence rogné : plus de 25 dB sous le plus fort
+AUTO_MAX = 40                                # prises apprises en route (pam sûrs de Vosk), par son
+VERIFIER_MAX = 300                           # sons hésitants gardés pour mesurer (data/sons/_a_verifier)
 MARGE = 1.3                                  # le son appris doit être nettement plus proche que le reste
 
 
@@ -249,8 +251,10 @@ class SoundBank:
             self._save_index()
             return s
 
-    def add_take(self, nom: str, audio: np.ndarray) -> Path | None:
-        """Ajoute une prise. None si le son est vide ou trop court pour en tirer une empreinte."""
+    def add_take(self, nom: str, audio: np.ndarray, auto: bool = False) -> Path | None:
+        """Ajoute une prise. None si le son est vide ou trop court pour en tirer une empreinte.
+        `auto` : prise apprise en route (fichier auto_*.wav) ; au-delà de AUTO_MAX, la plus
+        ancienne est oubliée, les prises faites dans la fenêtre restent toutes."""
         f = features(audio)
         if f is None:
             return None
@@ -258,14 +262,37 @@ class SoundBank:
             s = self.get(nom)
             if s is None:
                 s = self.set_sound(nom, nom)
-            stem = self.folder / slug(s["nom"]) / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            folder = self.folder / slug(s["nom"])
+            stem = folder / (("auto_" if auto else "") + datetime.now().strftime("%Y%m%d_%H%M%S_%f"))
             path, n = stem.with_suffix(".wav"), 1
             while path.exists():
                 path, n = stem.with_name(f"{stem.name}_{n}.wav"), n + 1
             _write_wav(path, audio)
             s["prises"].append((path, f))
-        log.info("Son « %s » : prise %d enregistrée", s["nom"], len(s["prises"]))
+            autos = [i for i, (p, _) in enumerate(s["prises"])
+                     if p is not None and Path(p).parent == folder and Path(p).name.startswith("auto_")]
+            for i in reversed(autos[:max(0, len(autos) - AUTO_MAX)]):
+                Path(s["prises"][i][0]).unlink(missing_ok=True)
+                del s["prises"][i]
+        log.info("Son « %s » : prise %d enregistrée%s", s["nom"], len(s["prises"]), " (apprise en route)" if auto else "")
         return path
+
+    def save_hesitation(self, audio: np.ndarray, result: dict) -> None:
+        """Garde un son court proche d'un son appris mais pas retenu, pour mesurer plus tard
+        (data/sons/_a_verifier : WAV + index.jsonl). Les plus anciens au-delà de VERIFIER_MAX partent."""
+        folder = self.folder / "_a_verifier"
+        try:
+            path = folder / (datetime.now().strftime("%Y%m%d_%H%M%S_%f") + ".wav")
+            _write_wav(path, audio)
+            rec = {"fichier": path.name, "date": datetime.now().isoformat(timespec="seconds"),
+                   **{k: (round(v, 4) if isinstance(v, float) else v) for k, v in result.items()}}
+            with open(folder / "index.jsonl", "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            old = sorted(folder.glob("*.wav"))
+            for p in old[:max(0, len(old) - VERIFIER_MAX)]:
+                p.unlink(missing_ok=True)
+        except OSError:
+            log.exception("Son hésitant non gardé")
 
     def remove_last_take(self, nom: str) -> bool:
         """Retire la dernière prise faite dans « Apprendre un son »."""

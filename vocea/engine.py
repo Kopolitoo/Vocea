@@ -520,6 +520,7 @@ class Engine:
                 log.info("Commande (Vosk %.2f, %.0f ms) : %s", conf, (time.perf_counter() - t0) * 1000, phrase)
                 self._diag(seg, info, type="commande_vosk", commande=phrase, confiance=conf, app=exe)
                 self._execute(phrase, sysmap, cmds)
+                self._learn_from_vosk(phrase, conf, seg, info)
                 return
             if phrase and conf >= conf_min and normalize_phrase(phrase) in self._click_phrases:
                 clic = lists.parse_click(phrase)
@@ -692,9 +693,28 @@ class Engine:
         if last and not hit and last["distance"] <= float(scfg.get("seuil", 0.2)) * 1.5:
             log.info("Son « %s » proche mais pas retenu (distance %.3f, « %s » à %.3f)",
                      last["nom"], last["distance"], last.get("rival", ""), last["suivant"])
+            if scfg.get("garder_hesitations", True) and last["distance"] <= float(scfg.get("seuil", 0.2)):
+                self.sons.save_hesitation(seg, last)
         if hit:
             hit["ms"] = (time.perf_counter() - t0) * 1000
         return hit
+
+    def _learn_from_vosk(self, phrase: str, conf: float, seg, info: dict) -> None:
+        """« pam » sûr pour Vosk, mais pas reconnu comme son appris : ce pam de tous les jours
+        devient une prise de « pam » (voix fatiguée, basse…). Les sons apprennent en route."""
+        from .sons_appris import canon
+        scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
+        if not scfg.get("apprendre_en_route", True) or conf < float(scfg.get("confiance_vosk", 0.95)):
+            return
+        if len(seg) / 16000 > self.sons.max_s or info.get("voix_ms", 1000) < 100:
+            return
+        s = next((s for s in self.sons.sounds if canon(s["nom"]) == canon(phrase)), None)
+        if s is None:
+            return
+        try:
+            self.sons.add_take(s["nom"], seg, auto=True)
+        except Exception:
+            log.exception("Prise apprise en route")
 
     def _command_key(self, phrase: str) -> str:
         """Même clé pour deux phrases qui font la même chose (alias, « glorbix » = « tape entrée »)."""
