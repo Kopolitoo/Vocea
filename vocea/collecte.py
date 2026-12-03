@@ -315,6 +315,9 @@ COMMANDES_DE_BASE = {
                     "point d'interrogation", "point d'exclamation", "points de suspension", "point-virgule",
                     "deux-points", "ouvrez les guillemets", "fermez les guillemets", "ouvrez la parenthèse",
                     "fermez la parenthèse"],
+    # « cliquer non » dans une fenêtre (reconnu par Vosk, liste lists.CLICK_BUTTONS)
+    "Boutons": [f"cliquer {b}" for b in ("oui", "non", "ok", "annuler", "valider", "fermer", "enregistrer",
+                                         "suivant", "terminer", "continuer")],
 }
 
 

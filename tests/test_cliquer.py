@@ -286,3 +286,36 @@ def test_oui_au_controle_de_compte_ramene_l_installateur(monkeypatch):
     e.click_by_name("non")                        # « non » : rien à ramener
     time.sleep(0.05)
     assert appels == []
+
+
+def test_cliquer_non_par_vosk(monkeypatch):
+    """« cliquer non » : Vosk le reconnaît (grammaire), Whisper écrivait « Que des canons »
+    (journal du 03/12/2026)."""
+    import numpy as np
+    from vocea import engine as engine_mod
+    from vocea.config import Config
+    from vocea.engine import ACTIVE, Engine
+    from vocea import lists
+    from vocea.textproc import TextProcessor
+    cfg = Config()
+    cfg.settings["sons"] = False
+    e = Engine(cfg)
+    e.text = TextProcessor(cfg.settings, cfg.vocab_words, cfg.vocab_replacements)
+    e.state = ACTIVE
+    e._click_phrases = {p for p in lists.vosk_click_phrases()}
+    monkeypatch.setattr(engine_mod.winapi, "foreground_window", lambda: 42)
+    monkeypatch.setattr(engine_mod.winapi, "window_exe", lambda h: "outlook.exe")
+    clics = []
+    monkeypatch.setattr(e, "click_by_name", lambda *a: clics.append(a) or True)
+
+    class FakeVosk:
+        def recognize(self, seg, wake_only=False):
+            return "cliquer non", 0.97
+
+    class PasWhisper:
+        def transcribe(self, *a, **k):
+            raise AssertionError("Whisper ne doit pas être appelé")
+    e.vosk, e.asr = FakeVosk(), PasWhisper()
+    e.handle(np.zeros(16000, dtype=np.float32), {"voix_ms": 700, "proba_moy": 0.9, "fin": 1.0})
+    assert clics == [("non", "left", False)]
+    assert "clique oui" in lists.vosk_click_phrases() and len(lists.vosk_click_phrases()) == 20

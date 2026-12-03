@@ -105,6 +105,10 @@ Vocea écoute.
   onglets… de la fenêtre active et des menus ouverts (UI Automation de Windows, comme les
   lecteurs d'écran), clique au centre puis remet le pointeur à sa place. Un nom partiel suffit ;
   vos commandes de même nom passent avant. Introuvable : rien n'est tapé, la vignette le dit.
+  Les boutons les plus courants (« cliquer » ou « clique » + oui, non, OK, annuler, valider,
+  fermer, enregistrer, suivant, terminer, continuer) sont reconnus par Vosk, plus fiable sur
+  une phrase aussi courte ; les autres passent par Whisper. Pour les enregistrer avec votre voix :
+  « enregistrer des phrases » → *Boutons*.
   **Plusieurs éléments de même nom** : des pastilles jaunes numérotées s'affichent à côté de
   chacun ; dites « numéro 2 » (ou « deux », « cliquer deux », « le premier ») pour choisir,
   « annuler » pour les retirer. Elles disparaissent aussi après 30 s ou à la commande suivante.

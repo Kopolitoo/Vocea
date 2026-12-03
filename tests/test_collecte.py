@@ -344,6 +344,8 @@ def test_commandes_de_base_sont_des_commandes_valides():
         for p in phrases:
             if theme == "Ponctuation":
                 assert normalize_phrase(p) in tp.punct_phrases, p
+            elif theme == "Boutons":
+                assert p in lists.vosk_click_phrases() and lists.parse_click(p), p
             else:
                 assert lists.parse_key(p), p
 

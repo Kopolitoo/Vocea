@@ -67,6 +67,7 @@ class Engine:
         self.display_listeners: list = []   # vignette : (genre, texte) à chaque événement
         self.apps = lists.AppIndex()     # programmes pour « ouvrir … »
         self._list_phrases: dict = {}
+        self._click_phrases: set = set()  # « cliquer non »… dans la grammaire de Vosk
         self._apps_refreshed = 0.0
         # collecte de votre voix : « efface ça » puis redicté -> exemple pour l'apprentissage
         col = cfg.section("collecte") if hasattr(cfg, "section") else {}
@@ -184,7 +185,9 @@ class Engine:
         self._list_phrases = lists.vosk_phrases()      # « tape entrée », « taper un trait »…
         # ordre de priorité : commandes de Vocea, vos commandes, ponctuation dictée, puis les listes
         punct = sorted(self.text.vosk_punct) if self.text is not None else []
-        ordered = list(sysmap) + sorted(self.cfg.all_command_phrases()) + punct + list(self._list_phrases)
+        self._click_phrases = {normalize_phrase(p) for p in lists.vosk_click_phrases()}
+        ordered = (list(sysmap) + sorted(self.cfg.all_command_phrases()) + punct + list(self._list_phrases)
+                   + sorted(self._click_phrases))
         self.vosk.build(ordered, wake)
         self.cfg.command_words = self.vosk.unknown_words(sorted(self.cfg.all_command_phrases()))
 
@@ -518,6 +521,14 @@ class Engine:
                 self._diag(seg, info, type="commande_vosk", commande=phrase, confiance=conf, app=exe)
                 self._execute(phrase, sysmap, cmds)
                 return
+            if phrase and conf >= conf_min and normalize_phrase(phrase) in self._click_phrases:
+                clic = lists.parse_click(phrase)
+                if clic:
+                    log.info("Cliquer (Vosk %.2f) : %s", conf, phrase)
+                    self._diag(seg, info, type="cliquer", texte=phrase, app=exe)
+                    self._show("commande", phrase)
+                    self.click_by_name(*clic)
+                    return
             if phrase:
                 log.info("Vosk a proposé « %s » (confiance %.2f) : non retenu", phrase, conf)
         else:
