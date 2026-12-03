@@ -149,7 +149,7 @@ class SoundBank:
         self._lock = threading.RLock()
         self.last: dict | None = None          # dernier calcul (journal, « Essayer »)
         # clé d'une commande : deux phrases qui font la même chose ont la même clé (le moteur
-        # la remplace pour suivre vos alias : « pagoda » -> pacata -> Entrée = « tape entrée »)
+        # la remplace pour suivre vos alias : « glorbaf » -> glorbix -> Entrée = « tape entrée »)
         self.command_key = canon
 
     @property

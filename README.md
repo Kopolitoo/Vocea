@@ -304,7 +304,7 @@ Menu de l'icône → **Votre voix** → **Apprendre un son…** (ou « apprendre
 Les phrases déjà dites dans « Enregistrer des phrases » avec le nom du son comptent comme
 prises, à l'orthographe près (« Click » reprend vos « clic »). Plusieurs sons peuvent lancer la
 même commande (« pam », un bip et « Click » → pam) : ils ne se gênent pas, pas plus que vos
-alias (« pagoda » ne bloque pas « pacata »). Les autres enregistrements courts servent
+alias (« glorbaf » ne bloque pas « glorbix »). Les autres enregistrements courts servent
 d'exemples **à ne pas confondre** : un son n'est lancé que s'il est proche de ses prises **et**
 nettement plus proche que tout le reste ; sinon, Vosk et Whisper prennent le relais comme
 avant. Il faut au moins 3 prises. *Effacer la dernière prise*, *Réécouter*, *Supprimer ce son*

@@ -278,7 +278,7 @@ def test_meme_mot_autre_orthographe(tmp_path):
 
 def test_meme_commande_pas_rival(tmp_path):
     """Deux sons (ou un enregistrement) qui lancent la même commande ne se bloquent pas :
-    « bip » et « Click » -> pam ; « pagoda », alias de « pacata », ne bloque pas « pacata »."""
+    « bip » et « Click » -> pam ; « glorbaf », alias de « glorbix », ne bloque pas « glorbix »."""
     for a in takes(bip, 4, f=1000.0):
         collecte.save_sample(a, "zigouplouf", "", "enregistrements")   # même son, autre texte
     bank = SoundBank(tmp_path / "sons").load()
@@ -297,12 +297,12 @@ def test_meme_commande_pas_rival(tmp_path):
 
 
 def test_cle_de_commande_suit_les_alias(monkeypatch, tmp_path):
-    e, touches, out = moteur(monkeypatch, tmp_path, {"pacata": {"touches": "enter"},
-                                                    "pagoda": {"commande": "pacata"},
+    e, touches, out = moteur(monkeypatch, tmp_path, {"glorbix": {"touches": "enter"},
+                                                    "glorbaf": {"commande": "glorbix"},
                                                     "pam": {"souris": "clic"}})
     e._list_phrases = lists.vosk_phrases()
-    assert e._command_key("pagoda") == e._command_key("pacata") == e._command_key("tape entrée")
-    assert e._command_key("pam") != e._command_key("pacata")
+    assert e._command_key("glorbaf") == e._command_key("glorbix") == e._command_key("tape entrée")
+    assert e._command_key("pam") != e._command_key("glorbix")
 
 
 def test_dernier_calcul_oublie_si_son_trop_long(tmp_path):

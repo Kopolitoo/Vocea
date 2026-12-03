@@ -686,12 +686,12 @@ class Engine:
         return hit
 
     def _command_key(self, phrase: str) -> str:
-        """Même clé pour deux phrases qui font la même chose (alias, « pacata » = « tape entrée »)."""
+        """Même clé pour deux phrases qui font la même chose (alias, « glorbix » = « tape entrée »)."""
         from .sons_appris import canon
         p = normalize_phrase(phrase)
         sysmap = self.cfg.system_phrases()
         cmds = self.cfg.commands_for(None)
-        for _ in range(5):                       # alias : {"commande": "pacata"}
+        for _ in range(5):                       # alias : {"commande": "glorbix"}
             spec = cmds.get(p)
             if isinstance(spec, dict) and set(spec) == {"commande"}:
                 p = normalize_phrase(str(spec["commande"]))
