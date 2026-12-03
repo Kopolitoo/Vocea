@@ -537,6 +537,19 @@ def parse_click(text: str) -> tuple[str, str, bool] | None:
     return " ".join(rest), button, double
 
 
+# boutons courants des fenêtres : « cliquer non » reconnu par Vosk (rapide, grammaire fermée).
+# Sans cela, Whisper écrivait « Que des canons » à chaque essai (journal du 03/12/2026).
+# Liste courte exprès : chaque mot ajouté à Vosk peut en gêner d'autres (mesuré sur vos enregistrements).
+# Les autres boutons restent compris par Whisper (« cliquer Imprimer »).
+CLICK_BUTTONS = ("oui", "non", "ok", "annuler", "valider", "fermer", "enregistrer", "suivant", "terminer",
+                 "continuer")
+
+
+def vosk_click_phrases() -> list[str]:
+    """« cliquer non », « clique oui »… pour la grammaire de Vosk."""
+    return [f"{t} {b}" for b in CLICK_BUTTONS for t in ("cliquer", "clique")]
+
+
 CHOICE_WORDS = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7,
                 "huit": 8, "neuf": 9, "dix": 10, "onze": 11, "douze": 12, "treize": 13, "quatorze": 14,
                 "quinze": 15, "seize": 16, "premier": 1, "premiere": 1, "second": 2, "seconde": 2,
