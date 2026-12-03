@@ -229,6 +229,7 @@ class Engine:
         """Exécute une commande à liste (« taper … ») : texte inséré ou touches."""
         self._miss = None
         self._clear_choice()                  # une autre commande : les pastilles disparaissent
+        self._close_cmd_choice()
         log.info("Commande à liste : %s -> %s", label, steps)
         self._show("commande", label)
         self.last_heard = label
@@ -248,6 +249,7 @@ class Engine:
     def _open_folder(self, spoken: str, path: str) -> None:
         """« ouvrir ordinateur », « ouvrir documents » : l'explorateur de fichiers sur ce dossier."""
         log.info("Ouvrir le dossier « %s » -> %s", spoken, path)
+        self._close_cmd_choice()
         self.last_heard = f"ouvrir {spoken}"
         self._show("commande", self.last_heard)
         try:
@@ -268,6 +270,7 @@ class Engine:
             log.info("« ouvrir %s » : aucun programme ni élément du bureau correspondant", spoken)
             return False
         log.info("Ouvrir « %s » -> %s", spoken, entry["nom"])
+        self._close_cmd_choice()
         self.last_heard = f"ouvrir {entry['nom']}"
         self._show("commande", self.last_heard)
         # déjà ouvert : on repasse sa fenêtre au premier plan au lieu de le relancer
@@ -810,6 +813,7 @@ class Engine:
     def _execute(self, phrase: str, sysmap: dict, cmds: dict) -> None:
         self._clear_choice()                  # une autre commande : les pastilles disparaissent
         self._miss = None                     # « efface ça » puis la même phrase : une correction, pas une erreur
+        self._close_cmd_choice()              # commande bien comprise : la fenêtre des choix ne sert plus
         self.last_heard = phrase
         self._show("commande", phrase)
         if phrase in sysmap:
@@ -1016,14 +1020,19 @@ class Engine:
             return False
         now, prev = time.time(), self._miss
         self._miss = (now, norm)
-        if not prev or now - prev[0] > 30 or fuzz.ratio(prev[1], norm) < 75:
+        # fenêtre déjà ouverte : la commande redite autrement donne de nouveaux choix
+        redite = bool(self._cmd_choice) and now <= self._cmd_choice["jusqua"]
+        if not redite and (not prev or now - prev[0] > 30 or fuzz.ratio(prev[1], norm) < 75):
             return False
         options = self._closest_options(norm, cmds, sysmap)
         if not options:
+            if redite:
+                self._close_cmd_choice()
             return False
         self._miss = None
         options.append({"label": f"écrire « {text.strip()} »", "texte": text})
-        log.info("Même phrase redite (« %s ») : choix proposés %s", text, [o["label"] for o in options])
+        log.info("%s (« %s ») : choix proposés %s", "Commande redite" if redite else "Même phrase redite",
+                 text, [o["label"] for o in options])
         self._cmd_choice = {"options": options, "hwnd": hwnd, "jusqua": now + 30, "entendu": text}
         try:
             from . import choix_ui
@@ -1046,7 +1055,8 @@ class Engine:
         def score(a: str, b: str) -> float:
             return max(fuzz.ratio(a, b), fuzz.ratio(sounds(a), sounds(b)))
         scored = []
-        target = lists.parse_open(norm)
+        # « OpenCLUD » : « open » collé au nom du programme
+        target = lists.parse_open(norm) or lists.parse_open_colle(norm)
         if target and self.apps.entries:
             names = {e["nom"] for e in self.apps.entries if e.get("nom")}
             for name in names:

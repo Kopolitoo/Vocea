@@ -71,8 +71,11 @@ Vocea écoute.
   fenêtre propose les **3 commandes les plus proches** (ou les 3 programmes, pour « ouvrir … »),
   plus « écrire le texte ». Choisissez à la voix (« numéro 1 »…, « annuler ») ou d'un clic ;
   la fenêtre ne prend pas le clavier et se ferme seule après 30 s. La première fois, le texte
-  a été tapé : « efface ça » si besoin. Réglage `commandes: proposer_si_repete` (`false` pour
-  ne plus la voir).
+  a été tapé : « efface ça » si besoin. Aucun choix ne va ? Fenêtre ouverte, **redites la
+  commande autrement** (6 mots au plus) : elle n'est pas tapée, de nouveaux choix la
+  remplacent (une phrase plus longue est tapée normalement). « open » collé au nom
+  (« OpenCLUD ») propose aussi les programmes. Une commande bien comprise ferme la fenêtre.
+  Réglage `commandes: proposer_si_repete` (`false` pour ne plus la voir).
 - **Pause avant une commande** : une pause (0,45 s par défaut) sépare une commande du
   texte ; la commande seule est reconnue plus vite et plus sûrement. Menu de l'icône →
   Réglages rapides → **Pause avant une commande** pour la raccourcir ou l'allonger

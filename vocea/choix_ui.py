@@ -1,5 +1,6 @@
 """Fenêtre « Vouliez-vous dire ? » : quand Whisper donne deux fois de suite la même phrase
 courte sans commande, les 3 commandes les plus proches, plus « écrire le texte ».
+Fenêtre ouverte, une commande redite autrement remplace les choix.
 
 Grands boutons (clic au regard) ; à la voix : « numéro 1 », « deux »…, « annuler ».
 La fenêtre ne prend pas le clavier (WS_EX_NOACTIVATE) : la commande choisie part dans la
@@ -95,7 +96,8 @@ def _build(master, engine: "Engine", heard: str, options: list[dict]) -> None:
                    command=lambda n=i: pick(n)).pack(fill="x", pady=(0, int(8 * s)))
     ttk.Button(frame, text="Annuler", style="Big.TButton", command=lambda: pick(0)).pack(
         fill="x", pady=(int(4 * s), 0))
-    ttk.Label(frame, text=f"À la voix : « numéro 1 »… « numéro {len(options)} », ou « annuler ».",
+    ttk.Label(frame, text=f"À la voix : « numéro 1 »… « numéro {len(options)} », ou « annuler ».\n"
+                          "Aucun ne va ? Redites la commande autrement : de nouveaux choix s'affichent.",
               style="Muted.TLabel", font=("Segoe UI", 11)).pack(anchor="w", pady=(int(10 * s), 0))
     top.update_idletasks()
     w, h = top.winfo_reqwidth(), top.winfo_reqheight()
