@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 from .config import (COMMANDS_FILE, CONFIG_DIR, LOGS_DIR, PERSONAL_HEADER, PERSONAL_SETTINGS_FILE,
                      SETTINGS_FILE, VOCAB_FILE, set_setting)
 from .engine import ACTIVE, ASLEEP, ERROR, LOADING, Engine
-from . import collecte, collecte_ui, overlay, ui
+from . import collecte, collecte_ui, overlay, sons_ui, ui
 from .editor import open_editor
 from .learn_ui import open_learn_dialog
 from .reading_ui import latest_session, open_reading, run_analysis
@@ -112,6 +112,7 @@ class Tray:
         engine.ui_hooks["aide_memoire"] = lambda: open_editor(engine, "aide")
         engine.ui_hooks["mal_compris"] = lambda: collecte_ui.open_correction(engine)
         engine.ui_hooks["enregistrer_phrases"] = lambda: collecte_ui.open_recorder(engine)
+        engine.ui_hooks["apprendre_son"] = lambda: sons_ui.open_sounds(engine)
         overlay.attach(engine)
 
     def _menu(self) -> pystray.Menu:
@@ -134,6 +135,8 @@ class Tray:
                 M("Corriger la dernière phrase (« mal compris »)…", lambda: collecte_ui.open_correction(e),
                   enabled=lambda i: e.last_dictation is not None),
                 M("Enregistrer des phrases…", lambda: collecte_ui.open_recorder(e),
+                  enabled=lambda i: e.state in (ACTIVE, ASLEEP)),
+                M("Apprendre un son (mot court, bip, claquement)…", lambda: sons_ui.open_sounds(e),
                   enabled=lambda i: e.state in (ACTIVE, ASLEEP)),
                 M(lambda i: _stats_label(), None, enabled=False),
                 M("Ouvrir le dossier des enregistrements", lambda: _open_collecte()),

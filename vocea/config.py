@@ -84,6 +84,7 @@ DEFAULT_SETTINGS: dict = {
                          "quelles sont les commandes"],
         "mal_compris": ["mal compris", "c'est mal compris", "corrige la phrase"],
         "enregistrer_phrases": ["enregistrer des phrases", "enregistre des phrases"],
+        "apprendre_son": ["apprendre un son", "apprends un son"],
     },
     "texte": {
         "injection": "presse_papiers",
@@ -103,6 +104,7 @@ DEFAULT_SETTINGS: dict = {
     "vignette": {"afficher": True, "duree_s": 4, "x": None, "y": None, "opacite": 0.93},
     "collecte": {"corrections": True, "delai_correction_s": 30, "repetitions": 5},
     "lecture": {"decompte_s": 3},
+    "sons_appris": {"actif": True, "seuil": 0.2, "duree_max_s": 2.0, "prises": 10},
     "demarrage": {"etat": "actif"},
     "sons": True,
 }

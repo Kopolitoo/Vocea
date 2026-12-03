@@ -128,7 +128,7 @@ Vocea écoute.
   victor, wagon, xylophone, youpi, zoulou. « tape alpha » → a, « tape maj bravo » → B
   (« maj » ou « majuscule »),
   « tape alpha bravo charlie » → abc, « tape contrôle alpha » → Ctrl+A.
-- **Ouvrir un programme** du menu Démarrer ou du bureau : « ouvre Brave »,
+- **Ouvrir un programme** du menu Démarrer ou du bureau : « ouvre Brave » (ou « open Brave »),
   « lance Visual Studio Code » ou « ouvre VS Code » (initiales), « ouvre la calculatrice »
   (liste mise à jour toutes les 30 min). La fenêtre du programme passe au premier plan, sauf si
   vous êtes allé dans une autre fenêtre pendant son démarrage. **Déjà ouvert** : sa fenêtre
@@ -285,8 +285,42 @@ jour, avec un `index.jsonl` (`ecrit` = bon texte, `entendu` = ce que Whisper ava
   chaque phrase avec une pause. À la voix : « passer », « refaire » (efface la
   dernière prise), « arrête l'enregistrement ».
 
-Menu de l'icône → **Votre voix** : ces deux fenêtres, le total enregistré
-(collecte, prononciations et lectures guidées) et le dossier des enregistrements.
+## Sons appris par cœur (mot court, bip, claquement)
+
+Vosk et Whisper devinent des mots français : un « pam » dit à voix basse peut devenir « Fin »
+ou « Femme ». Un **son appris** n'est pas deviné : Vocea le compare directement à vos propres
+prises. Cela marche pour un mot court (« pam », « clic »), mais aussi pour un simple bruit :
+un bip, une note à la bouche, un claquement de langue ou de consonne. Utile si la parole
+devient difficile.
+
+Menu de l'icône → **Votre voix** → **Apprendre un son…** (ou « apprendre un son ») :
+1. écrivez le nom du son (« pam », « bip aigu »…) et choisissez la **commande lancée** (vos
+   commandes, celles de Vocea, la ponctuation, ou une commande à liste comme « tape entrée ») ;
+2. **Enregistrer**, puis faites le son 10 fois (réglage `prises`) avec une pause entre chaque
+   fois, si possible aussi avec la voix fatiguée ;
+3. **Essayer** : faites le son, Vocea dit lequel il reconnaît (sans rien lancer), et à quelle
+   distance de vos prises.
+
+Les phrases déjà dites dans « Enregistrer des phrases » avec exactement le nom du son comptent
+comme prises (vos « pam » servent tout de suite). Les autres enregistrements courts servent
+d'exemples **à ne pas confondre** : un son n'est lancé que s'il est proche de ses prises **et**
+nettement plus proche que tout le reste ; sinon, Vosk et Whisper prennent le relais comme
+avant. Il faut au moins 3 prises. *Effacer la dernière prise*, *Réécouter*, *Supprimer ce son*
+(confirmé par le bouton ou « je confirme »). Un son peut aussi réveiller Vocea (commande « au
+travail »). Choisissez des sons bien distincts : « toc » se confond avec « tac » et « top ».
+
+Mesuré sur 620 enregistrements courts (chaque prise comparée aux autres) : pam, clic, bim,
+dot, chut, dodo, cancel reconnus 5 fois sur 5, coma 4 sur 5, aucun déclenchement à tort hors
+« tac » pris pour « toc ». Environ 40 ms par son court. Pas encore essayé au micro.
+Limite : le détecteur de parole (Silero) déclenche l'écoute. Sur des sons synthétiques, il
+ignore un bip pur et un claquement, mais laisse passer une note grave à la bouche. Si vos vrais
+bruits sont ignorés, il faudra un déclenchement au volume (pas encore fait).
+
+Rangement : `data/sons/` (jamais dans git). Réglages `sons_appris` dans `reglages_perso.yaml` :
+`actif`, `seuil` (0.2 ; plus petit = plus strict), `duree_max_s` (2 s), `prises` (10).
+
+Menu de l'icône → **Votre voix** : ces fenêtres, le total enregistré
+(collecte, prononciations, lectures guidées et sons appris) et le dossier des enregistrements.
 Réglages dans `reglages_perso.yaml`, section `collecte` (`corrections: false` pour ne
 plus garder les corrections, `delai_correction_s`, `repetitions`).
 
@@ -317,6 +351,7 @@ détail mot à mot. Les enregistrements sont dans `data/lecture/` ; menu
 
 ```
 Micro → Silero VAD (fin de phrase après 450 ms de silence)
+      → son appris (comparé à vos prises, ≈ 40 ms) ? → action
       → phrase courte ? → Vosk avec grammaire des commandes (≈ 30 ms) → action
       → sinon Whisper large-v3-turbo sur GPU (≈ 0,3 s) → commande ? → action
                                                      → sinon mise en forme → texte tapé
@@ -363,6 +398,7 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
    - ~~Collecte des corrections, de « mal compris » et de phrases enregistrées~~ Fait.
    - ~~Les mots de vos commandes inconnus de Vosk ajoutés aux mots favoris de Whisper~~ Fait
      (mesuré : commandes bien comprises par Whisper 241 → 286 sur 492, dictée inchangée).
+   - ~~Sons appris par cœur : mots courts et bruits comparés à vos prises, avant Vosk~~ Fait.
    - Vosk : reconnaître les commandes aux mots inconnus par leurs formes entendues.
    - Entraînement LoRA de Whisper large-v3 quand il y aura 1 à 2 h de votre voix,
      adopté seulement s'il ne dégrade pas la lecture guidée (retour arrière par `modele:`).

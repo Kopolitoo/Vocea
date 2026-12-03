@@ -1,0 +1,266 @@
+"""Sons appris par cœur (« pam », bip, note à la bouche, claquement) : demande du 03/12/2026.
+Sons synthétiques : aucun enregistrement personnel, aucun modèle."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from vocea import collecte, lists
+from vocea import engine as engine_mod
+from vocea import sons_appris
+from vocea.config import Config
+from vocea.engine import ACTIVE, ASLEEP, Engine
+from vocea.sons_appris import SoundBank, distances, features
+from vocea.textproc import TextProcessor
+
+SR = 16000
+rng = np.random.default_rng(7)
+
+
+def silence(s):
+    return rng.normal(0, 0.0005, int(SR * s)).astype(np.float32)
+
+
+def bip(f=1000.0, dur=0.3, amp=0.3):
+    """Bip (ou note à la bouche) entouré de silence, avec un peu de bruit."""
+    t = np.arange(int(SR * dur)) / SR
+    env = np.minimum(1, np.minimum(t, dur - t) * 40)
+    tone = amp * env * (np.sin(2 * np.pi * f * t) + 0.3 * np.sin(2 * np.pi * 2 * f * t))
+    return np.concatenate([silence(0.25), tone.astype(np.float32) + silence(dur), silence(0.25)])
+
+
+def glissando(f0=300.0, f1=900.0, dur=0.4, amp=0.3):
+    """Note qui monte : un autre son, à ne pas confondre avec le bip."""
+    t = np.arange(int(SR * dur)) / SR
+    phase = 2 * np.pi * (f0 * t + (f1 - f0) * t * t / (2 * dur))
+    env = np.minimum(1, np.minimum(t, dur - t) * 40)
+    return np.concatenate([silence(0.25), (amp * env * np.sin(phase)).astype(np.float32) + silence(dur),
+                           silence(0.25)])
+
+
+def takes(make, n, **kw):
+    """n prises un peu différentes (hauteur, durée, force), comme une vraie voix."""
+    out = []
+    for _ in range(n):
+        j = rng.uniform(0.97, 1.03)
+        args = {k: v * j if isinstance(v, float) else v for k, v in kw.items()}
+        out.append(make(**args) * rng.uniform(0.6, 1.4))
+    return out
+
+
+def test_empreinte_et_distance():
+    assert features(silence(1.0) * 0) is None
+    assert features(np.zeros(100, dtype=np.float32)) is None
+    a, b = features(bip(1000.0)), features(bip(1010.0, amp=0.15))
+    c = features(glissando())
+    d = distances(a, [a, b, c])
+    assert d[0] < 0.01 and d[1] < 0.1 and d[2] > 2 * d[1]
+
+
+def test_apprendre_puis_reconnaitre(tmp_path):
+    bank = SoundBank(tmp_path / "sons")
+    bank.set_sound("bip", "tape entrée")
+    for a in takes(bip, 6, f=1000.0, dur=0.3):
+        assert bank.add_take("bip", a) is not None
+    for a in takes(glissando, 6, f0=300.0, f1=900.0):
+        bank.add_take("note qui monte", a)
+    assert json.loads((tmp_path / "sons" / "sons.json").read_text(encoding="utf-8")) == [
+        {"nom": "bip", "commande": "tape entrée"}, {"nom": "note qui monte", "commande": "note qui monte"}]
+    assert len(list((tmp_path / "sons" / "bip").glob("*.wav"))) == 6
+    hit = bank.match(bip(1005.0))
+    assert hit and hit["nom"] == "bip" and hit["commande"] == "tape entrée"
+    assert bank.match(glissando())["nom"] == "note qui monte"
+    assert bank.match(bip(2500.0)) is None                 # autre son : rien
+    assert bank.match(np.concatenate([bip()] * 8)) is None  # trop long : Vosk et Whisper s'en chargent
+    # rechargé depuis le disque : pareil
+    again = SoundBank(tmp_path / "sons").load()
+    assert again.match(bip(1005.0))["nom"] == "bip"
+
+
+def test_pas_assez_de_prises(tmp_path):
+    bank = SoundBank(tmp_path / "sons")
+    for a in takes(bip, 2, f=1000.0):
+        bank.add_take("bip", a)
+    assert bank.match(bip()) is None                       # au moins 3 prises
+
+
+def test_effacer_prise_et_son(tmp_path):
+    bank = SoundBank(tmp_path / "sons")
+    for a in takes(bip, 4, f=1000.0):
+        bank.add_take("bip", a)
+    assert bank.remove_last_take("bip")
+    assert len(bank.get("bip")["prises"]) == 3 and len(list((tmp_path / "sons" / "bip").glob("*.wav"))) == 3
+    assert bank.remove_sound("bip")
+    assert bank.get("bip") is None and not list((tmp_path / "sons" / "bip").glob("*.wav"))
+    assert json.loads((tmp_path / "sons" / "sons.json").read_text(encoding="utf-8")) == []
+
+
+def test_enregistrements_deja_faits_comptent(tmp_path):
+    """Les « bip » dits dans « Enregistrer des phrases » sont des prises ; le reste sert
+    d'exemples à ne pas confondre."""
+    for a in takes(bip, 4, f=1000.0):
+        collecte.save_sample(a, "bip", "", "enregistrements")
+    for a in takes(glissando, 3, f0=300.0, f1=900.0):
+        collecte.save_sample(a, "zigouplouf", "", "enregistrements")
+    (tmp_path / "sons").mkdir()
+    (tmp_path / "sons" / "sons.json").write_text(json.dumps([{"nom": "bip", "commande": "pam"}]), encoding="utf-8")
+    bank = SoundBank(tmp_path / "sons").load()
+    assert len(bank.get("bip")["prises"]) == 4 and len(bank.others) == 3
+    assert bank.match(bip(1002.0))["commande"] == "pam"
+    assert bank.match(glissando()) is None                  # plus proche de « zigouplouf »
+    # un son créé après coup récupère aussi ses enregistrements
+    bank.set_sound("zigouplouf", "annuler")
+    assert len(bank.get("zigouplouf")["prises"]) == 3 and bank.others == []
+
+
+def test_dossier_par_defaut_suit_la_redirection_des_tests(collecte_temporaire):
+    assert sons_appris.sons_dir() == collecte_temporaire.parent / "sons"
+
+
+def moteur(monkeypatch, tmp_path, commandes):
+    cfg = Config()
+    cfg.settings["sons"] = False
+    e = Engine(cfg)
+    e.text = TextProcessor(cfg.settings, cfg.vocab_words, cfg.vocab_replacements)
+    e.state = ACTIVE
+    touches, out = [], []
+    monkeypatch.setattr(engine_mod.winapi, "foreground_window", lambda: 42)
+    monkeypatch.setattr(engine_mod.winapi, "window_exe", lambda h: "notepad.exe")
+    monkeypatch.setattr(engine_mod.winapi, "press_combo", lambda c: touches.append(c))
+    monkeypatch.setattr(cfg, "commands_for", lambda exe: commandes)
+    e.insert = lambda text, hwnd=None, exe=None: out.append(text)
+
+    class Rien:
+        def recognize(self, seg, wake_only=False):
+            return "", 0.0
+
+        def transcribe(self, seg, hotwords="", prompt=""):
+            raise AssertionError("Whisper ne doit pas être appelé pour un son appris")
+
+    e.vosk = e.asr = Rien()
+    e.sons = SoundBank(tmp_path / "sons")
+    return e, touches, out
+
+
+def test_moteur_lance_la_commande_du_son(monkeypatch, tmp_path):
+    e, touches, out = moteur(monkeypatch, tmp_path, {"pam": {"touches": "ctrl+z"}})
+    e.sons.set_sound("bip", "pam")
+    for a in takes(bip, 5, f=1000.0):
+        e.sons.add_take("bip", a)
+    e.sons.set_sound("note", "virgule")
+    for a in takes(glissando, 5, f0=300.0, f1=900.0):
+        e.sons.add_take("note", a)
+    e.handle(bip(1003.0), {"voix_ms": 300, "proba_moy": 0.9, "fin": 100.0})
+    assert touches == ["ctrl+z"]
+    e.handle(glissando(), {"voix_ms": 400, "proba_moy": 0.9, "fin": 101.0})
+    assert "".join(out).strip() == ","                      # ponctuation : aussi possible
+
+
+def test_moteur_reveil_par_un_son(monkeypatch, tmp_path):
+    e, touches, out = moteur(monkeypatch, tmp_path, {})
+    wake = next(p for p, a in e.cfg.system_phrases().items() if a == "reveil")
+    for a in takes(bip, 5, f=1000.0):
+        e.sons.add_take("bip", a)
+    e.sons.set_sound("bip", wake)
+    e.state = ASLEEP
+    e.handle(bip(998.0), {"voix_ms": 300, "proba_moy": 0.9, "fin": 100.0})
+    assert e.state == ACTIVE
+
+
+def test_sons_desactives(monkeypatch, tmp_path):
+    e, touches, out = moteur(monkeypatch, tmp_path, {"pam": {"touches": "ctrl+z"}})
+    for a in takes(bip, 5, f=1000.0):
+        e.sons.add_take("bip", a)
+    e.sons.set_sound("bip", "pam")
+    e.cfg.settings["sons_appris"] = {"actif": False}
+    assert e._match_sound(bip()) is None
+
+
+def test_apprentissage_sans_whisper(monkeypatch, tmp_path):
+    e, touches, out = moteur(monkeypatch, tmp_path, {})
+    recu = []
+    e.start_learning(lambda a, t: recu.append(t), transcribe=False)
+    e.handle(bip(), {"voix_ms": 300})
+    assert recu == [""] and touches == []
+
+
+def test_open_comme_ouvrir():
+    assert lists.parse_open("Open Chrome") == "chrome"
+    assert lists.parse_open("open mes documents") == "mes documents"
+    assert lists.known_folder(lists.parse_open("open documents")) == "shell:Personal"
+
+
+class FauxMoteur:
+    def __init__(self, bank):
+        self.cfg = Config()
+        self.cfg.settings["sons_appris"] = {"prises": 3, "seuil": 0.2}
+        self.text = None
+        self.sons = bank
+        self.voice_hooks = {}
+        self.learning = None
+        self.transcribe = None
+
+    def start_learning(self, cb, transcribe=True):
+        self.learning, self.transcribe = cb, transcribe
+
+    def stop_learning(self):
+        self.learning = None
+
+
+def _widgets(w, cls, out=None):
+    out = [] if out is None else out
+    for c in w.winfo_children():
+        if c.winfo_class() == cls:
+            out.append(c)
+        _widgets(c, cls, out)
+    return out
+
+
+def _attendre(tk_root, top):
+    for _ in range(4):
+        tk_root.update()
+        top.after(120)
+        tk_root.update()
+
+
+def test_fenetre_apprendre_un_son(tk_root, monkeypatch, tmp_path):
+    from vocea import sons_ui, ui
+    monkeypatch.setattr(ui, "run", lambda fn: fn(tk_root))
+    monkeypatch.setattr(ui, "ensure_started", lambda: 1)
+
+    class ToutDeSuite:                                  # rechargement : sans fil, pour le test
+        def __init__(self, target, **kw):
+            self.target = target
+
+        def start(self):
+            self.target()
+    monkeypatch.setattr(sons_ui.threading, "Thread", ToutDeSuite)
+    e = FauxMoteur(SoundBank(tmp_path / "sons"))
+    sons_ui._lock = None
+    sons_ui.open_sounds(e)
+    top = [w for w in tk_root.winfo_children() if "Apprendre un son" in w.title()][-1]
+    boutons = {b.cget("text"): b for b in _widgets(top, "TButton")}
+    assert {"Enregistrer", "Essayer", "Effacer la dernière prise", "Supprimer ce son", "Fermer"} <= set(boutons)
+    _widgets(top, "TEntry")[0].insert(0, "bip")
+    _widgets(top, "TCombobox")[0].set("pam")
+    boutons["Enregistrer"].invoke()
+    assert e.learning is not None and e.transcribe is False      # pas de Whisper
+    for a in takes(bip, 3, f=1000.0):
+        e.learning(a, "")
+    _attendre(tk_root, top)
+    assert e.learning is None                                     # 3 prises : fini
+    assert len(e.sons.get("bip")["prises"]) == 3 and e.sons.get("bip")["commande"] == "pam"
+    boutons["Essayer"].invoke()
+    e.learning(bip(1004.0), "")
+    _attendre(tk_root, top)
+    assert any("Reconnu" in str(l.cget("text")) for l in _widgets(top, "TLabel"))
+    # supprimer : confirmation, à la voix
+    boutons["Supprimer ce son"].invoke()
+    assert e.sons.get("bip") is not None and "je confirme" in e.voice_hooks
+    e.voice_hooks["je confirme"]()
+    assert e.sons.get("bip") is None and e.voice_hooks == {}
+    boutons["Fermer"].invoke()
+    assert not top.winfo_exists()
