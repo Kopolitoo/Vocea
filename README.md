@@ -323,8 +323,15 @@ Limite : le détecteur de parole (Silero) déclenche l'écoute. Sur des sons syn
 ignore un bip pur et un claquement, mais laisse passer une note grave à la bouche. Si vos vrais
 bruits sont ignorés, il faudra un déclenchement au volume (pas encore fait).
 
+**Apprentissage en route** : quand le son appris n'a pas reconnu votre « pam » mais que Vosk en
+est sûr (confiance 0.95 ou plus), ce pam devient une prise de plus (fichier `auto_…`, 40 au
+plus par son, les plus anciennes oubliées). Le son apprend ainsi votre voix de tous les jours,
+fatiguée ou basse, pas seulement celle de la fenêtre. Les sons proches d'un son appris mais pas
+retenus sont gardés dans `data/sons/_a_verifier` (300 au plus) pour mesurer et régler le seuil.
+
 Rangement : `data/sons/` (jamais dans git). Réglages `sons_appris` dans `reglages_perso.yaml` :
-`actif`, `seuil` (0.2 ; plus petit = plus strict), `duree_max_s` (2 s), `prises` (10).
+`actif`, `seuil` (0.2 ; plus petit = plus strict), `duree_max_s` (2 s), `prises` (10),
+`apprendre_en_route`, `confiance_vosk` (0.95), `garder_hesitations`.
 
 Menu de l'icône → **Votre voix** : ces fenêtres, le total enregistré
 (collecte, prononciations, lectures guidées et sons appris) et le dossier des enregistrements.
