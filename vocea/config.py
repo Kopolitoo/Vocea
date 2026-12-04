@@ -28,6 +28,7 @@ PERSONAL_HEADER = (
     "# (avec sa section) et changer sa valeur. Ce fichier n'est jamais publié.\n")
 COMMANDS_FILE = CONFIG_DIR / "commandes.yaml"
 VOCAB_FILE = CONFIG_DIR / "vocabulaire.yaml"
+LISTS_FILE = CONFIG_DIR / "listes.yaml"      # vos listes pour les commandes variables (personnel)
 
 DEFAULT_SETTINGS: dict = {
     "reconnaissance": {
@@ -109,6 +110,9 @@ DEFAULT_SETTINGS: dict = {
                     "confiance_vosk": 0.95, "garder_hesitations": True},
     "demarrage": {"etat": "actif"},
     "sons": True,
+    # Maison : service local qui pilote les prises et ampoules (projet séparé)
+    "domotique": {"actif": True, "adresse": "http://127.0.0.1:8765", "delai_s": 8,
+                  "listes_toutes_les_s": 60},
 }
 
 
@@ -201,12 +205,14 @@ class Config:
         # par Whisper, qui les reconnaît mieux s'ils sont dans ses mots favoris (rempli par le moteur)
         self.command_words: list[str] = []
         self.vocab_replacements: dict[str, str] = {}
+        self.modeles: list = []                  # commandes avec une partie variable (variables.py)
+        self.listes_perso: dict[str, list[str]] = {}
         self._mtimes: dict[Path, float] = {}
         self.reload()
 
     # -- fichiers -------------------------------------------------------
     def _files(self) -> list[Path]:
-        files = [SETTINGS_FILE, PERSONAL_SETTINGS_FILE, COMMANDS_FILE, VOCAB_FILE]
+        files = [SETTINGS_FILE, PERSONAL_SETTINGS_FILE, COMMANDS_FILE, VOCAB_FILE, LISTS_FILE]
         files += sorted(CONFIG_DIR.glob("commandes_*.yaml"))
         files += sorted(CONFIG_DIR.glob("vocabulaire_*.yaml"))
         return files
@@ -227,16 +233,26 @@ class Config:
         settings = deep_merge(DEFAULT_SETTINGS, user_settings())
 
         # Commandes : fichiers importés d'abord, puis commandes.yaml (prioritaire)
+        from .variables import analyser, est_modele
         cmd_files = sorted(CONFIG_DIR.glob("commandes_*.yaml")) + [COMMANDS_FILE]
         glob_cmds: dict[str, object] = {}
         app_cmds: dict[str, dict[str, object]] = {}
+        # commandes avec une partie variable (« allume <appareil> ») : (clé, application) -> modèle
+        modeles: dict[tuple[str, str], object] = {}
         for p in cmd_files:
             data = load_yaml(p)
             for phrase, action in (data.get("commandes") or {}).items():
+                if est_modele(phrase):
+                    modeles[(normalize_phrase(str(phrase)), "")] = analyser(phrase, action)
+                    continue
                 glob_cmds[normalize_phrase(str(phrase))] = action
             for app, cmds in (data.get("applications") or {}).items():
                 d = app_cmds.setdefault(str(app).lower(), {})
                 for phrase, action in (cmds or {}).items():
+                    if est_modele(phrase):
+                        modeles[(normalize_phrase(str(phrase)), str(app).lower())] = analyser(
+                            phrase, action, str(app).lower())
+                        continue
                     d[normalize_phrase(str(phrase))] = action
         # commandes désactivées (ex. importées de Dragon) : « phrase » ou « phrase @ appli.exe »
         user_cmds = load_yaml(COMMANDS_FILE)
@@ -244,6 +260,7 @@ class Config:
             phrase, _, app = str(entry).partition("@")
             key, app = normalize_phrase(phrase), app.strip().lower()
             (app_cmds.get(app, {}) if app else glob_cmds).pop(key, None)
+            modeles.pop((key, app), None)
         # alias : autre façon de dire une commande (appris à la voix) -> « phrase » ou « phrase @ appli.exe »
         for variant, target in (user_cmds.get("alias") or {}).items():
             phrase, _, app = str(target).partition("@")
@@ -268,9 +285,15 @@ class Config:
             prio = [w for w in prio if w not in excluded]
             repl = {k: v for k, v in repl.items() if v not in excluded}
 
+        # vos listes pour les commandes variables (« <dossier> ») : config/listes.yaml
+        listes = {str(k): [str(x) for x in (v or [])]
+                  for k, v in (load_yaml(LISTS_FILE).get("listes") or {}).items()}
+
         self.settings = settings
         self.commands_global = glob_cmds
         self.commands_app = app_cmds
+        self.modeles = list(modeles.values())
+        self.listes_perso = listes
         self.vocab_words = list(dict.fromkeys(words))
         self.vocab_priority = list(dict.fromkeys(prio))
         self.vocab_replacements = repl

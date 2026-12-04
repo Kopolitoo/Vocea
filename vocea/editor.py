@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from . import ui
 from .config import MACROS_DIR, normalize_phrase, strip_accents
+from .variables import action_par_defaut
 from .editor_model import (MOUSE_KINDS, STEP_TYPES, SYSTEM_ACTIONS, Command, CommandStore, VocabStore, Word,
                            summarize)
 
@@ -578,7 +579,9 @@ class CommandsTab(_ListPane):
     def _add_step(self, kind: str) -> None:
         default = {"texte": "", "touches": "", "souris": "clic", "attendre": 300, "macro": "", "lancer": "", "dossier": "",
                    "commande": "", "systeme": "repos", "deplacer": [0, 0], "deplacer_relatif": [0, 0],
-                   "secret": " ".join(self.v_phrase.get().split())}[kind]
+                   "secret": " ".join(self.v_phrase.get().split()),
+                   # « allume [la/le/l'] <appareil> » -> « allume {appareil} »
+                   "domotique": action_par_defaut(self.v_phrase.get())}[kind]
         i = self._sel()
         pos = len(self.steps) if i is None else i + 1
         self.steps.insert(pos, [kind, default])
@@ -704,6 +707,12 @@ class CommandsTab(_ListPane):
             var_entry(val, 20, SYSTEM_ACTIONS, readonly=True)[1].pack(anchor="w", pady=4)
         elif kind == "secret":
             self._secret_form(d, i, str(val))
+        elif kind == "domotique":
+            ttk.Label(d, text="Phrase envoyée à Maison (la domotique) :").pack(anchor="w")
+            var_entry(val, 50)[1].pack(anchor="w", pady=4)
+            ttk.Label(d, text="Exemples : allume la lumière · lumière à 50 % · salon en jaune\n"
+                              "{appareil}, {nombre}… sont remplacés par ce que vous avez dit "
+                              "(phrase avec <appareil>, <nombre>…).").pack(anchor="w")
         elif kind in ("deplacer", "deplacer_relatif"):
             ttk.Label(d, text="Position en pixels (x, y)" + (" par rapport au pointeur" if kind == "deplacer_relatif"
                                                               else " sur l'écran") + " :").pack(anchor="w")

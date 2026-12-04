@@ -154,6 +154,8 @@ class ActionRunner:
                 inserted += self.engine.run_command_phrase(str(val), depth + 1)
             elif kind == "systeme":
                 self.engine.system_action(str(val))
+            elif kind == "domotique":         # phrase envoyée à Maison (en arrière-plan)
+                self.engine.domotique(str(val))
             elif kind == "secret":
                 # Windows Hello attend en arrière-plan (Vocea reste à l'écoute : « cliquer OK »…) ;
                 # la suite de la commande s'exécute une fois le secret tapé.
