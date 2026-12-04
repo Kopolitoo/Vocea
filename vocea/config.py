@@ -45,6 +45,7 @@ DEFAULT_SETTINGS: dict = {
         "silence_fin_ms": 450,
         "preroll_ms": 250,
         "duree_min_ms": 150,
+        "son_court_min_ms": 64,
         "duree_max_s": 30,
         "voix_min_dictee_ms": 250,
     },
@@ -56,6 +57,9 @@ DEFAULT_SETTINGS: dict = {
         "mots_max": 6,
         "commande_seule": False,
         "proposer_si_repete": True,
+        "accord_vosk_whisper": True,
+        "accord_confiance_min": 0.5,
+        "accord_score_min": 60,
     },
     "commandes_systeme": {
         "reveil": ["au travail"],
@@ -107,7 +111,7 @@ DEFAULT_SETTINGS: dict = {
     "collecte": {"corrections": True, "delai_correction_s": 30, "repetitions": 5},
     "lecture": {"decompte_s": 3},
     "sons_appris": {"actif": True, "seuil": 0.2, "duree_max_s": 2.0, "prises": 10, "apprendre_en_route": True,
-                    "confiance_vosk": 0.95, "garder_hesitations": True},
+                    "confiance_vosk": 0.95, "garder_hesitations": True, "sons_courts": True, "seuil_court": 0.08},
     "demarrage": {"etat": "actif"},
     "sons": True,
     # Maison : service local qui pilote les prises et ampoules (projet séparé)

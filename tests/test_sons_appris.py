@@ -356,3 +356,52 @@ def test_sons_hesitants_gardes(tmp_path, monkeypatch):
     lignes = [json.loads(l) for l in (dossier / "index.jsonl").read_text(encoding="utf-8").splitlines()]
     assert len(lignes) == 3 and lignes[0]["rival"] == "point"
     assert SoundBank(tmp_path / "sons").load().sounds == []       # pas pris pour un son
+
+
+def test_son_court_seulement_pour_les_sons_appris(monkeypatch, tmp_path):
+    """Un « pam » bref (moins que duree_min_ms) était jeté sans trace : il est maintenant
+    comparé aux sons appris, mais ne part jamais vers Vosk, Whisper ou la dictée."""
+    e, touches, out = moteur(monkeypatch, tmp_path, {"pam": {"touches": "ctrl+z"}})
+    e.sons.set_sound("bip", "pam")
+    for a in takes(bip, 5, f=1000.0):
+        e.sons.add_take("bip", a)
+
+    class Interdit:
+        def recognize(self, seg, wake_only=False):
+            raise AssertionError("Vosk ne doit pas voir un son court")
+
+        def transcribe(self, seg, hotwords="", prompt=""):
+            raise AssertionError("Whisper ne doit pas voir un son court")
+    e.vosk = e.asr = Interdit()
+    e.handle(bip(1003.0), {"voix_ms": 96, "proba_moy": 0.6, "fin": 100.0, "court": True})
+    assert touches == ["ctrl+z"]
+    e.handle(glissando(), {"voix_ms": 96, "proba_moy": 0.6, "fin": 101.0, "court": True})
+    assert touches == ["ctrl+z"] and out == []              # autre son bref : rien du tout
+    e.cfg.settings["sons_appris"]["sons_courts"] = False
+    e.handle(bip(1003.0), {"voix_ms": 96, "proba_moy": 0.6, "fin": 102.0, "court": True})
+    assert touches == ["ctrl+z"]
+
+
+def test_segmenteur_garde_les_sons_courts_a_part():
+    from vocea.audio import CHUNK, Segmenter
+
+    class FauxVAD:
+        def __init__(self):
+            self.p = []
+
+        def __call__(self, chunk):
+            return self.p.pop(0) if self.p else 0.0
+
+        def reset(self):
+            pass
+    vad = FauxVAD()
+    seg = Segmenter(vad, {"duree_min_ms": 150, "son_court_min_ms": 64, "silence_fin_ms": 100})
+    vad.p = [0.9, 0.9, 0.9] + [0.0] * 10          # ~96 ms de voix : trop court pour la dictée
+    rendus = [seg.feed(np.zeros(CHUNK, np.float32)) for _ in range(13)]
+    assert all(r is None for r in rendus)
+    assert seg.short is not None and seg.short[1]["court"]
+    seg.short = None
+    vad.p = [0.9] + [0.0] * 10                     # un seul bloc : bruit, rien
+    for _ in range(11):
+        seg.feed(np.zeros(CHUNK, np.float32))
+    assert seg.short is None
