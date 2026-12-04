@@ -163,6 +163,45 @@ Vocea écoute.
   (toutes ses fenêtres ; le programme peut proposer d'enregistrer).
 - Vos commandes passent toujours en priorité (phrase identique).
 
+## Commandes avec une partie variable
+
+Une seule commande pour toute une famille de phrases. Dans la phrase :
+- `<liste>` est la partie variable ;
+- `[a/b]` désigne des mots facultatifs ;
+- dans l'action, `{liste}` est remplacé par ce qui a été dit.
+
+```yaml
+commandes:
+  "allume [la/le/l'] <appareil>": {domotique: "allume {appareil}"}
+  "<ampoule> à <nombre> [pour cent]": {domotique: "{ampoule} à {nombre} %"}
+  "ouvre l'onglet <nombre>": {touches: "ctrl+{nombre}"}
+```
+
+- **Les listes :**
+  - `<nombre>`, fournie avec Vocea : de 0 à 100, en chiffres ou en lettres ;
+  - vos listes, dans `config/listes.yaml` (personnel, jamais publié) : `listes: {dossier: [documents, images]}` ;
+  - celles de Maison (voir « Domotique ») : `<appareil>`, `<ampoule>`, `<imprimante>`, `<couleur>`.
+- **Reconnaissance :** Vosk reçoit les phrases toutes faites, avec les nombres de 5 en 5. Whisper
+  accepte tous les nombres (« lumière à 37 % »). La phrase doit correspondre **entièrement** au
+  modèle, sinon elle est tapée comme de la dictée : « il faut que j'allume la lumière » reste
+  du texte. Un élément de liste mal entendu est comparé de façon approchée.
+- **Priorités :** les commandes de Vocea (« éteins l'ordinateur » arrête le PC) et vos commandes
+  exactes passent avant. Un modèle propre à une application n'est reconnu que par Whisper.
+
+## Domotique (Maison)
+
+L'action **Domotique** envoie une phrase à Maison, le service local qui pilote les prises et les
+ampoules (projet séparé, `http://127.0.0.1:8765`, réglage `domotique`).
+- **Réponse :** deux notes claires, et la réponse de Maison dans la vignette (« Lumière à 50 % »).
+  En cas d'échec, le son d'erreur et le message.
+- **Question Oui / Non** de Maison (« La 3D consomme 18 watts. L'éteindre ? ») : la fenêtre de
+  confirmation s'ouvre. Répondez par « je confirme » ou avec le gros bouton ; sans réponse, tout
+  est annulé au bout de 15 s.
+- **Listes à jour :** Vocea relit les noms des appareils dans Maison au démarrage, puis toutes
+  les minutes. Maison peut donc être lancé après Vocea.
+- **Maison arrêté :** la dictée n'est pas touchée. Les phrases des modèles sont tapées comme
+  du texte, et une action Domotique affiche « Maison ne répond pas ».
+
 ## Commandes et vocabulaire (fenêtre d'édition)
 
 Onglet **Aide-mémoire** (menu de l'icône → **Aide-mémoire des commandes…**, ou « ouvrir
@@ -421,6 +460,9 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
 2. ~~« clique sur Valider » : lecture des boutons via Windows UI Automation, numéros
    affichés en cas d'ambiguïté.~~ Fait.
 3. Commandes avec listes (« ouvre <dossier> ») pour couvrir plus de commandes Dragon.
+   - ~~Commandes avec une partie variable (`<liste>`, `[facultatif]`, `{liste}`) et action
+     Domotique (Maison)~~ Fait.
+   - Choisir les éléments d'une liste dans l'éditeur (aujourd'hui : `config/listes.yaml`).
 4. Mieux reconnaître votre voix :
    - ~~Collecte des corrections, de « mal compris » et de phrases enregistrées~~ Fait.
    - ~~Les mots de vos commandes inconnus de Vosk ajoutés aux mots favoris de Whisper~~ Fait

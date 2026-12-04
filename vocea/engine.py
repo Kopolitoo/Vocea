@@ -18,6 +18,8 @@ from . import actions as actions_mod
 from . import sounds
 from .sons_appris import SoundBank
 from . import lists
+from . import domotique as domotique_mod
+from . import variables
 from .commands import VoskGrammar, match_text, split_commands
 from .config import MODELS_DIR, Config, normalize_phrase
 from .macros import MacroError, MacroRecorder, play_macro
@@ -81,6 +83,11 @@ class Engine:
         # sons appris par cœur (« pam », un bip, un claquement…) : fenêtre « Apprendre un son »
         self.sons = SoundBank(max_s=float((cfg.section("sons_appris") if hasattr(cfg, "section") else {})
                                           .get("duree_max_s", 2.0)))
+        # domotique : Maison (service local) et commandes avec une partie variable
+        self.maison = domotique_mod.depuis_reglages(cfg.section("domotique")) \
+            if hasattr(cfg, "section") else None
+        self.listes_maison: dict[str, list[str]] = {}     # <appareil>, <ampoule>… données par Maison
+        self._listes_var = variables.Listes()             # toutes les listes (vos listes + Maison)
 
     # -- état et notifications -------------------------------------------
     def add_listener(self, cb) -> None:
@@ -158,6 +165,7 @@ class Engine:
             vosk_dir = MODELS_DIR / self.cfg.section("commandes").get("modele_vosk", "vosk-model-small-fr-0.22")
             self.vosk = VoskGrammar(vosk_dir)
             self.text = TextProcessor(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
+            self._charger_listes_maison()       # avant la grammaire : « allume la lumière » dès le départ
             self._rebuild_grammar()
             self.sons.command_key = self._command_key
             try:
@@ -167,7 +175,8 @@ class Engine:
             self.audio = AudioListener(self.cfg.section("detection_parole"), device=self._mic_device())
             if not self.muted:
                 self.audio.start()
-            for target, name in ((self._process_loop, "traitement"), (self._watch_loop, "surveillance")):
+            for target, name in ((self._process_loop, "traitement"), (self._watch_loop, "surveillance"),
+                                 (self._listes_maison_loop, "listes-maison")):
                 threading.Thread(target=target, name=name, daemon=True).start()
             self._start_input_watch()
             self._refresh_apps()
@@ -181,15 +190,31 @@ class Engine:
             self.state = ERROR
         self._notify()
 
+    def _variable_phrases(self) -> dict[str, object]:
+        """Phrases toutes faites des commandes variables (« allume la lumière »), pour Vosk :
+        phrase -> action déjà complétée. Les modèles propres à une application passent par
+        Whisper seulement (la grammaire de Vosk est commune à toutes les applications)."""
+        self._listes_var = variables.Listes({**self.listes_maison, **getattr(self.cfg, "listes_perso", {})})
+        out: dict[str, object] = {}
+        for m in getattr(self.cfg, "modeles", []):
+            if m.app:
+                continue
+            for phrase, valeurs in variables.developper(m, self._listes_var):
+                out.setdefault(normalize_phrase(phrase), variables.substituer(m.action, valeurs))
+        return out
+
     def _rebuild_grammar(self) -> None:
         sysmap = self.cfg.system_phrases()
         wake = {p for p, a in sysmap.items() if a == "reveil"}
         self._list_phrases = lists.vosk_phrases()      # « tape entrée », « taper un trait »…
-        # ordre de priorité : commandes de Vocea, vos commandes, ponctuation dictée, puis les listes
+        var_phrases = self._variable_phrases()          # « allume la lumière », « salon à vingt pour cent »…
+        self._list_phrases.update(var_phrases)
+        # ordre de priorité : commandes de Vocea, vos commandes, vos commandes variables,
+        # ponctuation dictée, puis les listes intégrées
         punct = sorted(self.text.vosk_punct) if self.text is not None else []
         self._click_phrases = {normalize_phrase(p) for p in lists.vosk_click_phrases()}
-        ordered = (list(sysmap) + sorted(self.cfg.all_command_phrases()) + punct + list(self._list_phrases)
-                   + sorted(self._click_phrases))
+        ordered = (list(sysmap) + sorted(self.cfg.all_command_phrases()) + sorted(var_phrases) + punct
+                   + list(self._list_phrases) + sorted(self._click_phrases))
         self.vosk.build(ordered, wake)
         self.cfg.command_words = self.vosk.unknown_words(sorted(self.cfg.all_command_phrases()))
 
@@ -305,9 +330,92 @@ class Engine:
 
     def _apply_config(self) -> None:
         with self._lock:
+            self.maison = domotique_mod.depuis_reglages(self.cfg.section("domotique"))
             self.text.update(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
             self._rebuild_grammar()
             self.audio.segmenter.update(self.cfg.section("detection_parole"))
+
+    # -- domotique (Maison) ------------------------------------------------
+    def _charger_listes_maison(self) -> bool:
+        """Lit les noms des appareils dans Maison. Vrai si les listes ont changé."""
+        client = self.maison
+        try:
+            listes = client.listes() if client is not None else {}
+        except domotique_mod.MaisonAbsente:
+            listes = {}
+        except Exception:
+            log.exception("Listes de Maison illisibles")
+            return False
+        if listes == self.listes_maison:
+            return False
+        self.listes_maison = listes
+        log.info("Listes de Maison : %s", ", ".join(f"{k} ({len(v)})" for k, v in listes.items())
+                 or "aucune (Maison ne répond pas)")
+        return True
+
+    def _listes_maison_loop(self) -> None:
+        """Maison peut démarrer après Vocea, ou un appareil être ajouté : on relit ses listes."""
+        while True:
+            time.sleep(float(self.cfg.section("domotique").get("listes_toutes_les_s", 60)))
+            try:
+                if self._charger_listes_maison() and getattr(self.cfg, "modeles", None):
+                    with self._lock:
+                        self._rebuild_grammar()
+            except Exception:
+                log.exception("Mise à jour des listes de Maison")
+
+    def domotique(self, texte: str, confirme: bool = False) -> None:
+        """Action « domotique » : envoie la phrase à Maison, en arrière-plan (la dictée n'attend
+        jamais le réseau). Réponse : un son et la vignette ; question Oui / Non si Maison en pose une."""
+        client = self.maison
+        if client is None:
+            self._sound("erreur")
+            self._show("ignore", "Domotique désactivée (réglage domotique : actif)")
+            return
+
+        def run():
+            try:
+                r = client.envoyer(texte, confirme)
+            except domotique_mod.MaisonAbsente as ex:
+                log.warning("Domotique « %s » : Maison ne répond pas (%s)", texte, ex)
+                self._sound("erreur")
+                self._show("ignore", "Maison ne répond pas : est-il lancé ?")
+                return
+            except Exception:
+                log.exception("Domotique « %s »", texte)
+                self._sound("erreur")
+                return
+            log.info("Domotique « %s » -> %s", texte, r.get("reponse"))
+            question = r.get("confirmation")
+            if question and not confirme:
+                self._confirm = {"action": "domotique", "texte": texte, "jusqua": time.time() + 15}
+                self._sound("macro")
+                self._show("etat", f"{question}  Dites « je confirme »")
+                try:
+                    from . import confirm_ui
+                    confirm_ui.open_question(self, question, "Oui",
+                                             lambda: self.domotique(texte, confirme=True), 15)
+                except Exception:
+                    log.exception("Fenêtre de confirmation impossible")
+            elif r.get("ok"):
+                self._sound("domotique")
+                self._show("commande", r.get("reponse") or texte)
+            else:
+                self._sound("erreur")
+                self._show("ignore", r.get("reponse") or "Maison n'a pas pu le faire")
+
+        threading.Thread(target=run, name="domotique", daemon=True).start()
+
+    def _chercher_variable(self, text: str, exe: str | None):
+        """Commande variable qui correspond entièrement à la phrase (sinon None : dictée)."""
+        modeles = getattr(self.cfg, "modeles", None)
+        if not modeles:
+            return None
+        try:
+            return variables.chercher(modeles, text, self._listes_var, exe)
+        except Exception:
+            log.exception("Commandes variables")
+            return None
 
     def _watch_loop(self) -> None:
         while True:
@@ -596,6 +704,13 @@ class Engine:
                 return
         # vos commandes (phrase exacte) d'abord, puis les commandes à listes, puis l'approché
         if normalize_phrase(vtext) not in cands and n_words <= 8:
+            # vos commandes variables : la phrase entière doit correspondre (« lumière à 37 % »)
+            var = self._chercher_variable(vtext, exe)
+            if var:
+                log.info("Commande variable (Whisper) : %s -> %s", var.modele.phrase, var.valeurs)
+                self._diag(seg, info, type="commande_variable", texte=text, app=exe)
+                self._run_list(var.action, var.libelle)
+                return
             steps = lists.parse_key(vtext)
             if steps:
                 self._diag(seg, info, type="liste", texte=text, app=exe)
@@ -928,6 +1043,9 @@ class Engine:
             self._close_confirm()
             if not c or time.time() > c["jusqua"]:
                 log.info("« je confirme » sans demande en attente : ignoré")
+                return
+            if c["action"] == "domotique":          # question de Maison (« Éteindre la 3D ? »)
+                self.domotique(c["texte"], confirme=True)
                 return
             self.power_action(c["action"])
         elif name == "annuler_arret":

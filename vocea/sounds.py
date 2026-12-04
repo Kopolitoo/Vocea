@@ -22,6 +22,7 @@ SOUNDS = {
     "macro": ([740, 740], 50),          # double : début / fin d'enregistrement de macro
     "erreur": ([220, 180], 120),        # grave double : action impossible
     "pret": ([660, 880, 990], 60),      # démarrage terminé
+    "domotique": ([784, 1175], 55),     # deux notes claires : ordre de domotique exécuté
 }
 _cache: dict[str, bytes] = {}
 _lock = threading.Lock()

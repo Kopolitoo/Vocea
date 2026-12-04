@@ -1,4 +1,5 @@
-"""Fenêtre de confirmation (arrêt / redémarrage de l'ordinateur) : grands boutons, compte à rebours."""
+"""Fenêtre de confirmation (arrêt / redémarrage de l'ordinateur, questions de la domotique) :
+grands boutons, compte à rebours."""
 from __future__ import annotations
 
 import logging
@@ -18,10 +19,12 @@ TEXTS = {"arreter_pc": ("Éteindre l'ordinateur ?", "Éteindre maintenant"),
 
 
 class ConfirmWindow:
-    def __init__(self, master, engine: "Engine", action: str, seconds: int) -> None:
+    def __init__(self, master, engine: "Engine", action: str, seconds: int,
+                 title: str | None = None, button: str | None = None, on_yes=None) -> None:
         self.engine, self.action, self.left = engine, action, seconds
+        self.on_yes = on_yes                  # question libre (domotique) : action si « Oui »
         self.gen = ui.generation
-        title, button = TEXTS[action]
+        title, button = (title, button) if on_yes else TEXTS[action]
         c, s = ui.colors(), ui.scale()
         top = self.top = tk.Toplevel(master)
         ui.prepare(top)
@@ -30,7 +33,8 @@ class ConfirmWindow:
         top.resizable(False, False)
         frame = ttk.Frame(top, padding=int(24 * s))
         frame.pack(fill="both", expand=True)
-        ttk.Label(frame, text=title, font=("Segoe UI", 22, "bold")).pack(anchor="w")
+        ttk.Label(frame, text=title, font=("Segoe UI", 22, "bold"),
+                  wraplength=int(900 * s)).pack(anchor="w")
         ttk.Label(frame, text="Dites « je confirme » ou cliquez sur le bouton.",
                   font=("Segoe UI", 13)).pack(anchor="w", pady=(int(8 * s), 0))
         self.count = tk.StringVar()
@@ -75,11 +79,14 @@ class ConfirmWindow:
     def confirm(self) -> None:
         self.engine._confirm = None
         self.close()
-        self.engine.power_action(self.action)
+        if self.on_yes is not None:
+            self.on_yes()
+        else:
+            self.engine.power_action(self.action)
 
     def cancel(self) -> None:
         self.engine._confirm = None
-        self.engine._show("etat", "Arrêt annulé")
+        self.engine._show("etat", "Annulé" if self.on_yes is not None else "Arrêt annulé")
         self.close()
 
     def close(self) -> None:
@@ -98,6 +105,16 @@ def open_confirm(engine: "Engine", action: str, seconds: int = 10) -> None:
         if _win is not None and _win.alive():
             _win.close()
         _win = ConfirmWindow(master, engine, action, seconds)
+    ui.run(run)
+
+
+def open_question(engine: "Engine", question: str, button: str, on_yes, seconds: int = 15) -> None:
+    """Question Oui / Non (domotique : « Éteindre la 3D ? ») : gros bouton ou « je confirme »."""
+    def run(master):
+        global _win
+        if _win is not None and _win.alive():
+            _win.close()
+        _win = ConfirmWindow(master, engine, "question", seconds, question, button, on_yes)
     ui.run(run)
 
 

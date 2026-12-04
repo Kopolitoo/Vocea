@@ -22,6 +22,7 @@ STEP_TYPES = {
     "systeme": "Système",
     "deplacer": "Déplacer la souris", "deplacer_relatif": "Déplacer (relatif)",
     "secret": "Secret (mot de passe, carte…)",
+    "domotique": "Domotique (Maison)",
 }
 MOUSE_KINDS = ["clic", "double_clic", "triple_clic", "clic_droit", "clic_milieu",
                "maintenir", "relacher", "molette_haut", "molette_bas"]
@@ -38,7 +39,11 @@ COMMANDS_HEADER = """\
 # Actions : texte, touches (ctrl+s, "ctrl+k ctrl+s", tab*3), souris (clic, double_clic, clic_droit…),
 #           attendre (ms), macro (fichier .json), lancer (programme/URL), dossier (explorateur sur
 #           ce dossier : D:\\TRAVAIL, %USERPROFILE%\\Desktop, shell:Downloads), commande (autre phrase),
-#           systeme (repos, actif, micro, effacer…), deplacer [x, y], deplacer_relatif [dx, dy]
+#           systeme (repos, actif, micro, effacer…), deplacer [x, y], deplacer_relatif [dx, dy],
+#           domotique (phrase envoyée à Maison : « allume la lumière »)
+# Partie variable : "allume [la/le/l'] <appareil>": {domotique: "allume {appareil}"}
+#           <liste> : un élément dit (<nombre>, vos listes de listes.yaml, <appareil> <ampoule>
+#           <couleur> de Maison) ; [a/b] : mots facultatifs ; {liste} dans l'action : ce qui a été dit.
 # applications : commandes propres à un programme ;  desactivees : commandes importées à ignorer
 #                (« phrase » ou « phrase @ programme.exe ») ;
 # alias : autre façon de dire une commande -> « phrase » ou « phrase @ programme.exe » (ne modifie pas la dictée).
@@ -95,7 +100,7 @@ def summarize(steps: list[list]) -> str:
             parts.append(f"« {s[:40]}{'…' if len(s) > 40 else ''} »")
         elif k == "attendre":
             parts.append(f"attendre {v} ms")
-        elif k in ("touches", "souris", "macro", "lancer", "dossier", "systeme"):
+        elif k in ("touches", "souris", "macro", "lancer", "dossier", "systeme", "domotique"):
             parts.append(f"{STEP_TYPES.get(k, k).lower()} : {v}")
         elif k == "commande":
             parts.append(f"→ « {v} »")
