@@ -64,6 +64,9 @@ class Segmenter:
         self.end_chunks = max(1, int(cfg.get("silence_fin_ms", 450) / ms_per_chunk))
         self.preroll_chunks = max(1, int(cfg.get("preroll_ms", 250) / ms_per_chunk))
         self.min_chunks = max(1, int(cfg.get("duree_min_ms", 150) / ms_per_chunk))
+        # plus court que duree_min_ms mais au moins ceci : gardé à part pour les sons appris
+        # (un « pam » bref ou chuchoté), jamais pour la dictée
+        self.court_chunks = max(1, int(cfg.get("son_court_min_ms", 64) / ms_per_chunk))
         self.max_chunks = int(float(cfg.get("duree_max_s", 30)) * 1000 / ms_per_chunk)
 
     def _reset(self) -> None:
@@ -74,6 +77,7 @@ class Segmenter:
         self.speech_chunks = 0
         self.voiced = 0          # blocs où la voix est franche (p >= seuil)
         self.prob_sum = 0.0
+        self.short = None        # dernier segment trop court pour la dictée : (segment, infos)
 
     def feed(self, chunk: np.ndarray) -> np.ndarray | None:
         """Ajoute un bloc de 512 échantillons ; renvoie un segment quand il est terminé.
@@ -107,10 +111,13 @@ class Segmenter:
             self.last_info = {"voix_ms": self.voiced * ms,
                               "proba_moy": self.prob_sum / max(self.speech_chunks, 1),
                               "fin": time.time()}
+            court = not ok and self.speech_chunks >= self.court_chunks
             self._reset()
             self.vad.reset()
             if ok:
                 return seg
+            if court:
+                self.short = (seg, {**self.last_info, "court": True})
         return None
 
 
@@ -191,6 +198,10 @@ class AudioListener:
                     seg = None
                 if seg is not None:
                     self.out_queue.put((seg, self.segmenter.last_info))
+                elif self.segmenter.short is not None:
+                    # trop court pour la dictée : seulement pour les sons appris (« pam » bref)
+                    self.out_queue.put(self.segmenter.short)
+                    self.segmenter.short = None
 
     @property
     def speaking(self) -> bool:

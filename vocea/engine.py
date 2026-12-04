@@ -577,6 +577,8 @@ class Engine:
         t0 = time.perf_counter()
 
         cb = self._learn_cb
+        if cb is not None and info.get("court") and self._learn_transcribe:
+            return          # lecture de phrases : un son trop bref n'est pas une phrase
         if cb is not None:  # apprentissage : on transcrit sans rien taper ni exécuter
             text = ""
             if self._learn_transcribe:
@@ -585,6 +587,9 @@ class Engine:
             cb(seg, text)
             return
 
+        if info.get("court"):
+            self._handle_short(seg, info, sysmap, cmds, hwnd, exe)
+            return
         hit = self._match_sound(seg)
         if self.state == ASLEEP:
             wake = {p for p, a in sysmap.items() if a == "reveil"}
@@ -812,13 +817,36 @@ class Engine:
                 self._execute(p, sysmap, cmds)
         self._notify()
 
-    def _match_sound(self, seg) -> dict | None:
+    def _handle_short(self, seg, info: dict, sysmap: dict, cmds: dict, hwnd: int, exe: str) -> None:
+        """Son plus bref que la durée minimale de dictée (avant : jeté sans trace). Un « pam »
+        rapide ou chuchoté tombait là : on ne le compare qu'aux sons appris, avec un seuil plus
+        strict, et on le note dans le journal pour compter ces ratés."""
+        scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
+        if not scfg.get("sons_courts", True) or not self.sons.sounds:
+            return
+        hit = self._match_sound(seg, seuil=float(scfg.get("seuil_court", 0.08)))
+        last = self.sons.last
+        if last and last["distance"] <= 0.3:
+            log.info("Son court (voix %.0f ms) : « %s » à %.3f (rival « %s » à %.3f)%s", info.get("voix_ms", 0),
+                     last["nom"], last["distance"], last.get("rival", ""), last["suivant"],
+                     " : retenu" if hit else "")
+        if not hit:
+            return
+        if self.state == ASLEEP:
+            wake = {p for p, a in sysmap.items() if a == "reveil"}
+            if normalize_phrase(hit["commande"]) in wake:
+                self.set_state(ACTIVE)
+            return
+        if self.state == ACTIVE:
+            self._run_sound(hit, seg, info, sysmap, cmds, hwnd, exe)
+
+    def _match_sound(self, seg, seuil: float | None = None) -> dict | None:
         scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
         if not scfg.get("actif", True) or not self.sons.sounds:
             return None
         t0 = time.perf_counter()
         try:
-            hit = self.sons.match(seg, seuil=float(scfg.get("seuil", 0.2)))
+            hit = self.sons.match(seg, seuil=float(scfg.get("seuil", 0.2)) if seuil is None else seuil)
         except Exception:
             log.exception("Sons appris : comparaison impossible")
             return None

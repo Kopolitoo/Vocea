@@ -65,6 +65,12 @@ Vocea écoute.
 - **« efface ça »** : efface la dernière dictée. Si vous la redictez aussitôt, la
   correction est gardée pour apprendre votre voix (voir « Collecte de votre voix »).
 - **« mal compris »** : corrige la dernière phrase dictée dans une petite fenêtre.
+- **Vosk hésite, Whisper entend presque pareil** : Vosk ne connaît que les commandes ; s'il
+  propose une commande complète sans en être sûr (confiance 0.5 à 0.8) et que la phrase
+  courte de Whisper lui ressemble à l'écrit ou à l'oreille (« Tapet 2 » / « tape deux »,
+  « Tapez contre l'alpha » / « tape contrôle alpha »), c'est la commande, pas du texte.
+  Jamais pour éteindre ou redémarrer le PC. Réglages `commandes: accord_vosk_whisper`,
+  `accord_confiance_min` (0.5), `accord_score_min` (60).
 - **La même erreur redite** : pour un même son, Whisper se trompe toujours de la même façon,
   même dit lentement. Si une phrase courte (6 mots au plus) revient presque identique dans les
   30 s, sans commande reconnue ni autre commande entre les deux, elle n'est pas retapée : une
@@ -381,9 +387,18 @@ plus par son, les plus anciennes oubliées). Le son apprend ainsi votre voix de 
 fatiguée ou basse, pas seulement celle de la fenêtre. Les sons proches d'un son appris mais pas
 retenus sont gardés dans `data/sons/_a_verifier` (300 au plus) pour mesurer et régler le seuil.
 
+**Sons brefs** : un « pam » rapide ou chuchoté peut durer moins que la durée minimale d'une
+prise de parole (`detection_parole: duree_min_ms`, 150 ms) ; il était jeté sans trace. Dès
+64 ms (`son_court_min_ms`), il est maintenant comparé aux sons appris, et à eux seuls : jamais
+de dictée ni de Vosk ou Whisper pour un son si bref. Le seuil est plus strict (`seuil_court`
+0.08) : à 0.12, 5 bouts de parole ordinaire sur 173 passaient pour « pam ». Le journal note
+chaque son bref proche d'un son appris (« Son court … »), pour compter ces ratés. Dans
+« Apprendre un son », ces sons brefs sont aussi enregistrés : apprenez quelques « pam »
+rapides et chuchotés.
+
 Rangement : `data/sons/` (jamais dans git). Réglages `sons_appris` dans `reglages_perso.yaml` :
 `actif`, `seuil` (0.2 ; plus petit = plus strict), `duree_max_s` (2 s), `prises` (10),
-`apprendre_en_route`, `confiance_vosk` (0.95), `garder_hesitations`.
+`apprendre_en_route`, `confiance_vosk` (0.95), `garder_hesitations`, `sons_courts`, `seuil_court`.
 
 Menu de l'icône → **Votre voix** : ces fenêtres, le total enregistré
 (collecte, prononciations, lectures guidées et sons appris) et le dossier des enregistrements.

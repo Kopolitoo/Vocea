@@ -21,7 +21,8 @@ detection_parole:
   silence_fin_ms: 450         # pause qui sépare deux prises de parole, donc un texte d'une commande
                               # (plus court = plus réactif ; menu Réglages rapides → Pause avant une commande)
   preroll_ms: 250
-  duree_min_ms: 150
+  duree_min_ms: 150           # plus court : pas de dictée ni de commande Vosk…
+  son_court_min_ms: 64        # …mais dès ceci, comparé aux sons appris (sons_appris: sons_courts)
   duree_max_s: 30
   voix_min_dictee_ms: 250     # en dessous (bruit bref : ventre, clavier…), pas de dictée ; les commandes restent possibles
 
@@ -155,6 +156,8 @@ sons_appris:
   apprendre_en_route: true    # un « pam » sûr pour Vosk (confiance_vosk) devient une prise de « pam » (40 au plus)
   confiance_vosk: 0.95
   garder_hesitations: true    # sons proches mais pas retenus gardés dans data/sons/_a_verifier (300 au plus)
+  sons_courts: true           # sons trop brefs pour la dictée (« pam » rapide, chuchoté) : comparés aux sons appris
+  seuil_court: 0.08           # plus strict : à 0,12, 5 bouts de parole sur 173 passaient pour « pam »
 
 # Lecture guidée (menu de l'icône)
 lecture:
