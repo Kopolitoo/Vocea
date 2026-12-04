@@ -32,8 +32,11 @@ commandes:
   seuil_flou: 90              # tolérance de la reconnaissance des commandes via Whisper (0-100)
   mots_max: 6
   commande_seule: false       # true : une commande n'est exécutée que dite seule, entre deux pauses
-  proposer_si_repete: true    # même phrase courte redite sans commande : fenêtre des 3 commandes proches
                               # (sinon « ça marche, tapez entrée » d'un trait tape le texte puis Entrée)
+  proposer_si_repete: true    # même phrase courte redite sans commande : fenêtre des 3 commandes proches
+  accord_vosk_whisper: true   # Vosk hésite sur une commande et Whisper entend presque pareil : la commande
+  accord_confiance_min: 0.5   # confiance Vosk minimale pour cet accord
+  accord_score_min: 60        # ressemblance minimale (0-100) entre le texte de Whisper et la commande
 
 # Commandes intégrées (toujours disponibles). Plusieurs formulations possibles.
 commandes_systeme:

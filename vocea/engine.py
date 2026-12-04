@@ -648,6 +648,7 @@ class Engine:
                 log.info("Vosk a proposé « %s » (confiance %.2f) : non retenu", phrase, conf)
         else:
             phrase, conf = "", 0.0
+        vosk_phrase, vosk_conf = phrase, conf     # gardés pour l'accord avec Whisper (étape 4)
 
         # trop peu de voix réelle (bruit bref) : pas de dictée
         min_voice = float(self.cfg.section("detection_parole").get("voix_min_dictee_ms", 250))
@@ -764,7 +765,11 @@ class Engine:
             log.info("Texte puis commande(s) : %s", " | ".join(trailing))
             text = rest.rstrip(" ,;:")
 
-        # 4) dictée (même phrase courte redite sans commande : on propose les commandes proches)
+        # 4) dictée. Avant : Vosk a hésité sur une commande et Whisper a entendu presque la même
+        # chose (« Tapet 2 » / « tape deux ») : les deux sont d'accord, c'est la commande.
+        if not trailing and self._accord_vosk(vosk_phrase, vosk_conf, vtext, text, sysmap, cmds, hwnd, exe):
+            return
+        # même phrase courte redite sans commande : on propose les commandes proches
         if not trailing and self._offer_commands(text, hwnd, cmds, sysmap):
             return
         app = self.cfg.app_settings(exe)
@@ -1120,6 +1125,50 @@ class Engine:
             numeros.show(elements)
         except Exception:
             log.exception("Pastilles numérotées")
+
+    # -- accord Vosk + Whisper ---------------------------------------------
+    def _accord_vosk(self, phrase: str, conf: float, vtext: str, text: str, sysmap: dict, cmds: dict,
+                     hwnd: int, exe: str) -> bool:
+        """Vosk (qui ne connaît que les commandes) a proposé une commande complète sans en être
+        sûr, Whisper n'a pas trouvé de commande mais a écrit une phrase courte qui lui ressemble
+        (à l'écrit ou à l'oreille) : on exécute la commande de Vosk au lieu de taper le texte.
+        Mesuré sur le journal : « Tapet 2 » / « tape deux », « Tapez contre l'alpha » / « tape
+        contrôle alpha », « Tapez sur Prétend » / « tape suppression »."""
+        ccfg = self.cfg.section("commandes")
+        if not phrase or not ccfg.get("accord_vosk_whisper", True):
+            return False
+        if conf < float(ccfg.get("accord_confiance_min", 0.5)):
+            return False
+        norm = normalize_phrase(vtext)
+        if not norm or len(norm.split()) > int(ccfg.get("mots_max", 6)):
+            return False
+        if phrase in sysmap and sysmap[phrase] in self._CHOICE_EXCLUDED:
+            return False                       # jamais « éteins l'ordinateur » sur un doute
+        from rapidfuzz import fuzz
+        from .commands import phonetic
+
+        def sounds(a: str) -> str:
+            return phonetic(a).replace(" ", "")
+        score = max(fuzz.ratio(norm, phrase), fuzz.ratio(sounds(norm), sounds(phrase)))
+        if score < float(ccfg.get("accord_score_min", 60)):
+            return False
+        steps = None
+        if phrase not in sysmap and phrase not in cmds:
+            steps = self._list_phrases.get(phrase) or lists.parse_key(phrase)
+        clic = None
+        if not steps and phrase not in sysmap and phrase not in cmds                 and normalize_phrase(phrase) in self._click_phrases:
+            clic = lists.parse_click(phrase)
+        if not (steps or clic or phrase in sysmap or phrase in cmds):
+            return False                       # morceau de phrase : pas une commande complète
+        log.info("Accord Vosk %.2f + Whisper « %s » (%.0f) : commande %s", conf, text, score, phrase)
+        if steps:
+            self._run_list(steps, phrase)
+        elif clic:
+            self._show("commande", phrase)
+            self.click_by_name(*clic)
+        else:
+            self._execute(phrase, sysmap, cmds)
+        return True
 
     # -- « Vouliez-vous dire ? » : la même erreur redite --------------------
     _CHOICE_EXCLUDED = {"arreter_pc", "redemarrer_pc", "quitter_application", "confirmer", "annuler_arret",

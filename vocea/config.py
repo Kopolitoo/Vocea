@@ -56,6 +56,9 @@ DEFAULT_SETTINGS: dict = {
         "mots_max": 6,
         "commande_seule": False,
         "proposer_si_repete": True,
+        "accord_vosk_whisper": True,
+        "accord_confiance_min": 0.5,
+        "accord_score_min": 60,
     },
     "commandes_systeme": {
         "reveil": ["au travail"],
