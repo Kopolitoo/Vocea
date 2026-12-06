@@ -186,7 +186,7 @@ commandes:
 - **Les listes :**
   - `<nombre>`, fournie avec Vocea : de 0 à 100, en chiffres ou en lettres ;
   - vos listes, dans `config/listes.yaml` (personnel, jamais publié) : `listes: {dossier: [documents, images]}` ;
-  - celles de Maison (voir « Domotique ») : `<appareil>`, `<ampoule>`, `<imprimante>`, `<couleur>`.
+  - celles de Nestor (voir « Nestor ») : `<appareil>`, `<ampoule>`, `<imprimante>`, `<couleur>`.
 - **Reconnaissance :** Vosk reçoit les phrases toutes faites, avec les nombres de 5 en 5. Whisper
   accepte tous les nombres (« lumière à 37 % »). La phrase doit correspondre **entièrement** au
   modèle, sinon elle est tapée comme de la dictée : « il faut que j'allume la lumière » reste
@@ -194,19 +194,23 @@ commandes:
 - **Priorités :** les commandes de Vocea (« éteins l'ordinateur » arrête le PC) et vos commandes
   exactes passent avant. Un modèle propre à une application n'est reconnu que par Whisper.
 
-## Domotique (Maison)
+## Nestor (domotique)
 
-L'action **Domotique** envoie une phrase à Maison, le service local qui pilote les prises et les
-ampoules (projet séparé, `http://127.0.0.1:8765`, réglage `domotique`).
-- **Réponse :** deux notes claires, et la réponse de Maison dans la vignette (« Lumière à 50 % »).
+L'action **Domotique** envoie une phrase à Nestor, l'assistant local (projet séparé, ex-« Maison »,
+`http://127.0.0.1:8765`, réglage `domotique`) qui pilote les prises et les ampoules, et bientôt
+les notes, les tâches et l'agenda.
+- **Mot-clé :** les commandes de l'assistant commencent par « Nestor » dans `config/commandes.yaml`
+  (`"nestor allume [la/le/l'] <appareil>": {domotique: "allume {appareil}"}`) : on dit « Nestor,
+  allume la lumière ». Sans le mot-clé, la phrase reste de la dictée.
+- **Réponse :** deux notes claires, et la réponse de Nestor dans la vignette (« Lumière à 50 % »).
   En cas d'échec, le son d'erreur et le message.
-- **Question Oui / Non** de Maison (« La 3D consomme 18 watts. L'éteindre ? ») : la fenêtre de
+- **Question Oui / Non** de Nestor (« La 3D consomme 18 watts. L'éteindre ? ») : la fenêtre de
   confirmation s'ouvre. Répondez par « je confirme » ou avec le gros bouton ; sans réponse, tout
   est annulé au bout de 15 s.
-- **Listes à jour :** Vocea relit les noms des appareils dans Maison au démarrage, puis toutes
-  les minutes. Maison peut donc être lancé après Vocea.
-- **Maison arrêté :** la dictée n'est pas touchée. Les phrases des modèles sont tapées comme
-  du texte, et une action Domotique affiche « Maison ne répond pas ».
+- **Listes à jour :** Vocea relit les noms des appareils dans Nestor au démarrage, puis toutes
+  les minutes. Nestor peut donc être lancé après Vocea.
+- **Nestor arrêté :** la dictée n'est pas touchée. Les phrases des modèles sont tapées comme
+  du texte, et une action Domotique affiche « Nestor ne répond pas ».
 
 ## Commandes et vocabulaire (fenêtre d'édition)
 

@@ -22,7 +22,7 @@ STEP_TYPES = {
     "systeme": "Système",
     "deplacer": "Déplacer la souris", "deplacer_relatif": "Déplacer (relatif)",
     "secret": "Secret (mot de passe, carte…)",
-    "domotique": "Domotique (Maison)",
+    "domotique": "Domotique (Nestor)",
 }
 MOUSE_KINDS = ["clic", "double_clic", "triple_clic", "clic_droit", "clic_milieu",
                "maintenir", "relacher", "molette_haut", "molette_bas"]
@@ -40,10 +40,10 @@ COMMANDS_HEADER = """\
 #           attendre (ms), macro (fichier .json), lancer (programme/URL), dossier (explorateur sur
 #           ce dossier : D:\\TRAVAIL, %USERPROFILE%\\Desktop, shell:Downloads), commande (autre phrase),
 #           systeme (repos, actif, micro, effacer…), deplacer [x, y], deplacer_relatif [dx, dy],
-#           domotique (phrase envoyée à Maison : « allume la lumière »)
+#           domotique (phrase envoyée à Nestor : « allume la lumière »)
 # Partie variable : "allume [la/le/l'] <appareil>": {domotique: "allume {appareil}"}
 #           <liste> : un élément dit (<nombre>, vos listes de listes.yaml, <appareil> <ampoule>
-#           <couleur> de Maison) ; [a/b] : mots facultatifs ; {liste} dans l'action : ce qui a été dit.
+#           <couleur> de Nestor) ; [a/b] : mots facultatifs ; {liste} dans l'action : ce qui a été dit.
 # applications : commandes propres à un programme ;  desactivees : commandes importées à ignorer
 #                (« phrase » ou « phrase @ programme.exe ») ;
 # alias : autre façon de dire une commande -> « phrase » ou « phrase @ programme.exe » (ne modifie pas la dictée).

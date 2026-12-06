@@ -10,7 +10,7 @@ types d'action (texte, touches, domotique…).
 Les listes :
 - <nombre>      fournie avec Vocea : un nombre entier, dit en chiffres ou en lettres ;
 - vos listes     config/listes.yaml (« listes: {dossier: [documents, images]} ») ;
-- de Maison      <appareil>, <ampoule>, <imprimante>, <couleur> (si Maison tourne).
+- de Nestor      <appareil>, <ampoule>, <imprimante>, <couleur> (si Nestor tourne).
 
 Reconnaissance :
 - Vosk reçoit les phrases toutes faites (les nombres de 5 en 5 jusqu'à 100) ;

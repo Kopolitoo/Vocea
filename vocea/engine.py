@@ -83,11 +83,11 @@ class Engine:
         # sons appris par cœur (« pam », un bip, un claquement…) : fenêtre « Apprendre un son »
         self.sons = SoundBank(max_s=float((cfg.section("sons_appris") if hasattr(cfg, "section") else {})
                                           .get("duree_max_s", 2.0)))
-        # domotique : Maison (service local) et commandes avec une partie variable
-        self.maison = domotique_mod.depuis_reglages(cfg.section("domotique")) \
+        # domotique : Nestor (service local) et commandes avec une partie variable
+        self.nestor = domotique_mod.depuis_reglages(cfg.section("domotique")) \
             if hasattr(cfg, "section") else None
-        self.listes_maison: dict[str, list[str]] = {}     # <appareil>, <ampoule>… données par Maison
-        self._listes_var = variables.Listes()             # toutes les listes (vos listes + Maison)
+        self.listes_nestor: dict[str, list[str]] = {}     # <appareil>, <ampoule>… données par Nestor
+        self._listes_var = variables.Listes()             # toutes les listes (vos listes + Nestor)
 
     # -- état et notifications -------------------------------------------
     def add_listener(self, cb) -> None:
@@ -165,7 +165,7 @@ class Engine:
             vosk_dir = MODELS_DIR / self.cfg.section("commandes").get("modele_vosk", "vosk-model-small-fr-0.22")
             self.vosk = VoskGrammar(vosk_dir)
             self.text = TextProcessor(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
-            self._charger_listes_maison()       # avant la grammaire : « allume la lumière » dès le départ
+            self._charger_listes_nestor()       # avant la grammaire : « allume la lumière » dès le départ
             self._rebuild_grammar()
             self.sons.command_key = self._command_key
             try:
@@ -176,7 +176,7 @@ class Engine:
             if not self.muted:
                 self.audio.start()
             for target, name in ((self._process_loop, "traitement"), (self._watch_loop, "surveillance"),
-                                 (self._listes_maison_loop, "listes-maison")):
+                                 (self._listes_nestor_loop, "listes-nestor")):
                 threading.Thread(target=target, name=name, daemon=True).start()
             self._start_input_watch()
             self._refresh_apps()
@@ -194,7 +194,7 @@ class Engine:
         """Phrases toutes faites des commandes variables (« allume la lumière »), pour Vosk :
         phrase -> action déjà complétée. Les modèles propres à une application passent par
         Whisper seulement (la grammaire de Vosk est commune à toutes les applications)."""
-        self._listes_var = variables.Listes({**self.listes_maison, **getattr(self.cfg, "listes_perso", {})})
+        self._listes_var = variables.Listes({**self.listes_nestor, **getattr(self.cfg, "listes_perso", {})})
         out: dict[str, object] = {}
         for m in getattr(self.cfg, "modeles", []):
             if m.app:
@@ -330,44 +330,44 @@ class Engine:
 
     def _apply_config(self) -> None:
         with self._lock:
-            self.maison = domotique_mod.depuis_reglages(self.cfg.section("domotique"))
+            self.nestor = domotique_mod.depuis_reglages(self.cfg.section("domotique"))
             self.text.update(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
             self._rebuild_grammar()
             self.audio.segmenter.update(self.cfg.section("detection_parole"))
 
-    # -- domotique (Maison) ------------------------------------------------
-    def _charger_listes_maison(self) -> bool:
-        """Lit les noms des appareils dans Maison. Vrai si les listes ont changé."""
-        client = self.maison
+    # -- domotique (Nestor) ------------------------------------------------
+    def _charger_listes_nestor(self) -> bool:
+        """Lit les noms des appareils dans Nestor. Vrai si les listes ont changé."""
+        client = self.nestor
         try:
             listes = client.listes() if client is not None else {}
-        except domotique_mod.MaisonAbsente:
+        except domotique_mod.NestorAbsent:
             listes = {}
         except Exception:
-            log.exception("Listes de Maison illisibles")
+            log.exception("Listes de Nestor illisibles")
             return False
-        if listes == self.listes_maison:
+        if listes == self.listes_nestor:
             return False
-        self.listes_maison = listes
-        log.info("Listes de Maison : %s", ", ".join(f"{k} ({len(v)})" for k, v in listes.items())
-                 or "aucune (Maison ne répond pas)")
+        self.listes_nestor = listes
+        log.info("Listes de Nestor : %s", ", ".join(f"{k} ({len(v)})" for k, v in listes.items())
+                 or "aucune (Nestor ne répond pas)")
         return True
 
-    def _listes_maison_loop(self) -> None:
-        """Maison peut démarrer après Vocea, ou un appareil être ajouté : on relit ses listes."""
+    def _listes_nestor_loop(self) -> None:
+        """Nestor peut démarrer après Vocea, ou un appareil être ajouté : on relit ses listes."""
         while True:
             time.sleep(float(self.cfg.section("domotique").get("listes_toutes_les_s", 60)))
             try:
-                if self._charger_listes_maison() and getattr(self.cfg, "modeles", None):
+                if self._charger_listes_nestor() and getattr(self.cfg, "modeles", None):
                     with self._lock:
                         self._rebuild_grammar()
             except Exception:
-                log.exception("Mise à jour des listes de Maison")
+                log.exception("Mise à jour des listes de Nestor")
 
     def domotique(self, texte: str, confirme: bool = False) -> None:
-        """Action « domotique » : envoie la phrase à Maison, en arrière-plan (la dictée n'attend
-        jamais le réseau). Réponse : un son et la vignette ; question Oui / Non si Maison en pose une."""
-        client = self.maison
+        """Action « domotique » : envoie la phrase à Nestor, en arrière-plan (la dictée n'attend
+        jamais le réseau). Réponse : un son et la vignette ; question Oui / Non si Nestor en pose une."""
+        client = self.nestor
         if client is None:
             self._sound("erreur")
             self._show("ignore", "Domotique désactivée (réglage domotique : actif)")
@@ -376,10 +376,10 @@ class Engine:
         def run():
             try:
                 r = client.envoyer(texte, confirme)
-            except domotique_mod.MaisonAbsente as ex:
-                log.warning("Domotique « %s » : Maison ne répond pas (%s)", texte, ex)
+            except domotique_mod.NestorAbsent as ex:
+                log.warning("Domotique « %s » : Nestor ne répond pas (%s)", texte, ex)
                 self._sound("erreur")
-                self._show("ignore", "Maison ne répond pas : est-il lancé ?")
+                self._show("ignore", "Nestor ne répond pas : est-il lancé ?")
                 return
             except Exception:
                 log.exception("Domotique « %s »", texte)
@@ -402,7 +402,7 @@ class Engine:
                 self._show("commande", r.get("reponse") or texte)
             else:
                 self._sound("erreur")
-                self._show("ignore", r.get("reponse") or "Maison n'a pas pu le faire")
+                self._show("ignore", r.get("reponse") or "Nestor n'a pas pu le faire")
 
         threading.Thread(target=run, name="domotique", daemon=True).start()
 
@@ -1077,7 +1077,7 @@ class Engine:
             if not c or time.time() > c["jusqua"]:
                 log.info("« je confirme » sans demande en attente : ignoré")
                 return
-            if c["action"] == "domotique":          # question de Maison (« Éteindre la 3D ? »)
+            if c["action"] == "domotique":          # question de Nestor (« Éteindre la 3D ? »)
                 self.domotique(c["texte"], confirme=True)
                 return
             self.power_action(c["action"])
