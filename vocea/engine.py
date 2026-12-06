@@ -21,7 +21,7 @@ from . import lists
 from . import domotique as domotique_mod
 from . import variables
 from .commands import VoskGrammar, match_text, split_commands
-from .config import MODELS_DIR, Config, normalize_phrase
+from .config import MODELS_DIR, Config, normalize_phrase, strip_accents
 from .macros import MacroError, MacroRecorder, play_macro
 from .textproc import TextProcessor
 
@@ -87,6 +87,9 @@ class Engine:
         self.nestor = domotique_mod.depuis_reglages(cfg.section("domotique")) \
             if hasattr(cfg, "section") else None
         self.listes_nestor: dict[str, list[str]] = {}     # <appareil>, <ampoule>… données par Nestor
+        # Question de Nestor en cours (« Comment l'appeler ? ») : la phrase suivante est la réponse.
+        # {"genre": "reponse" | "phrase", "question", "jusqua"} ou None.
+        self._attente: dict | None = None
         self._listes_var = variables.Listes()             # toutes les listes (vos listes + Nestor)
 
     # -- état et notifications -------------------------------------------
@@ -386,25 +389,117 @@ class Engine:
                 self._sound("erreur")
                 return
             log.info("Domotique « %s » -> %s", texte, r.get("reponse"))
-            question = r.get("confirmation")
-            if question and not confirme:
-                self._confirm = {"action": "domotique", "texte": texte, "jusqua": time.time() + 15}
-                self._sound("macro")
-                self._show("etat", f"{question}  Dites « je confirme »")
-                try:
-                    from . import confirm_ui
-                    confirm_ui.open_question(self, question, "Oui",
-                                             lambda: self.domotique(texte, confirme=True), 15)
-                except Exception:
-                    log.exception("Fenêtre de confirmation impossible")
-            elif r.get("ok"):
-                self._sound("domotique")
-                self._show("commande", r.get("reponse") or texte)
-            else:
-                self._sound("erreur")
-                self._show("ignore", r.get("reponse") or "Nestor n'a pas pu le faire")
+            self._reponse_nestor(r, texte, confirme)
 
         threading.Thread(target=run, name="domotique", daemon=True).start()
+
+    def _reponse_nestor(self, r: dict, texte: str, confirme: bool = False) -> None:
+        """Ce que Nestor a répondu : question à réponse libre, question Oui / Non, ou résultat."""
+        if r.get("question") and r.get("attente") == "texte":
+            self._attendre_nestor("reponse", str(r["question"]),
+                                  None if r.get("ok") else r.get("reponse"))
+            return
+        question = r.get("confirmation")
+        if question and not confirme:
+            self._confirm = {"action": "domotique", "texte": texte, "jusqua": time.time() + 15}
+            self._sound("macro")
+            self._show("etat", f"{question}  Dites « je confirme »")
+            try:
+                from . import confirm_ui
+                confirm_ui.open_question(self, question, "Oui",
+                                         lambda: self.domotique(texte, confirme=True), 15)
+            except Exception:
+                log.exception("Fenêtre de confirmation impossible")
+        elif r.get("ok"):
+            self._sound("domotique")
+            self._show("commande", r.get("reponse") or texte)
+        else:
+            self._sound("erreur")
+            self._show("ignore", r.get("reponse") or "Nestor n'a pas pu le faire")
+
+    # -- questions de Nestor (réponse libre) ------------------------------
+    def _pour_nestor(self, texte: str) -> str | None:
+        """« Nestor, ajoute du pain… » -> « ajoute du pain… » (texte dit, ponctuation gardée) ;
+        None si la phrase ne commence pas par le mot-clé (réglage domotique : mot_cle)."""
+        cle = normalize_phrase(str(self.cfg.section("domotique").get("mot_cle") or ""))
+        mots = str(texte or "").split()
+        if not cle or self.nestor is None or not mots:
+            return None
+        premier = normalize_phrase(mots[0].strip(" ,;:.!?…\"'«»"))
+        if premier != cle:
+            from rapidfuzz import fuzz
+            # « Nestore », « Nestors » : mot-clé mal entendu, mais assez proche
+            if len(premier) < 4 or fuzz.ratio(strip_accents(premier), strip_accents(cle)) < 85:
+                return None
+        return " ".join(mots[1:]).strip(" ,;:.!?…")
+
+    def _attendre_nestor(self, genre: str, question: str, avant: str | None = None) -> None:
+        """Nestor attend une réponse : la phrase suivante lui est envoyée (pas tapée)."""
+        duree = int(float(self.cfg.section("domotique").get("attente_reponse_s", 30)))
+        self._attente = {"genre": genre, "question": question, "jusqua": time.time() + duree}
+        log.info("Nestor attend une réponse : %s", question)
+        self._sound("macro")
+        self._show("etat", f"{avant + '  ' if avant else ''}{question}  (répondez, ou « annule »)")
+        try:
+            from . import confirm_ui
+            confirm_ui.open_attente(self, question, duree)
+        except Exception:
+            log.exception("Fenêtre de question impossible")
+
+    def annuler_attente(self, prevenir: bool = True) -> None:
+        """Bouton « Annuler » ou délai écoulé : Nestor oublie sa question."""
+        a, self._attente = self._attente, None
+        client = self.nestor
+        if prevenir and a and a.get("genre") == "reponse" and client is not None:
+            threading.Thread(target=lambda: self._sans_erreur(client.repondre, "annule"),
+                             name="nestor-annule", daemon=True).start()
+
+    @staticmethod
+    def _sans_erreur(f, *args) -> None:
+        try:
+            f(*args)
+        except Exception:
+            pass
+
+    def _repondre_nestor(self, seg, info: dict, hwnd) -> None:
+        """La phrase qui suit une question de Nestor : transcrite par Whisper et envoyée."""
+        min_voice = float(self.cfg.section("detection_parole").get("voix_min_dictee_ms", 250))
+        if info.get("voix_ms", 1e9) < min_voice:
+            return
+        text, meta = self.asr.transcribe(seg, hotwords=self.cfg.hotwords(), prompt=self._prompt(hwnd))
+        if not text or TextProcessor.is_hallucination(text, meta, info):
+            if text:
+                self._show("ignore", f"{text}   (ignoré : bruit)")
+            return
+        a, self._attente = self._attente, None
+        self._close_confirm()
+        log.info("Réponse à Nestor (%s) : %s", a["question"], text)
+        self._diag(seg, info, type="reponse_nestor", texte=text)
+        if a["genre"] == "phrase":
+            reste = self._pour_nestor(text)
+            self.domotique(reste if reste is not None else text.strip(" .!?…"))
+            return
+        client = self.nestor
+        if client is None:
+            return
+        reponse = text.strip()
+
+        def run():
+            try:
+                r = client.repondre(reponse)
+            except domotique_mod.NestorAbsent as ex:
+                log.warning("Réponse à Nestor : il ne répond pas (%s)", ex)
+                self._sound("erreur")
+                self._show("ignore", "Nestor ne répond pas : est-il lancé ?")
+                return
+            except Exception:
+                log.exception("Réponse à Nestor")
+                self._sound("erreur")
+                return
+            log.info("Réponse à Nestor « %s » -> %s", reponse, r.get("reponse"))
+            self._reponse_nestor(r, reponse)
+
+        threading.Thread(target=run, name="nestor-reponse", daemon=True).start()
 
     def _chercher_variable(self, text: str, exe: str | None):
         """Commande variable qui correspond entièrement à la phrase (sinon None : dictée)."""
@@ -607,6 +702,14 @@ class Engine:
             return
         self._resolve_pending(dur, info)
 
+        # Nestor a posé une question (« Comment l'appeler ? ») : cette phrase est la réponse.
+        a = self._attente
+        if a is not None:
+            if time.time() <= a["jusqua"]:
+                self._repondre_nestor(seg, info, hwnd)
+                return
+            self._attente = None
+
         # 0) son appris par cœur : comparé à vos propres prises, avant toute devinette
         if hit and self._run_sound(hit, seg, info, sysmap, cmds, hwnd, exe):
             return
@@ -617,6 +720,12 @@ class Engine:
             if phrase and conf >= conf_min and not plausible_duration(phrase, info.get("voix_ms")):
                 log.info("Vosk a proposé « %s » (confiance %.2f) : trop peu de voix (%.0f ms), non retenu",
                          phrase, conf, info.get("voix_ms", 0))
+                conf = 0.0
+            if phrase and conf >= conf_min and self._pour_nestor(phrase) is not None:
+                # Vosk ne connaît que les phrases toutes faites : « Nestor, ajoute du lait aux
+                # courses » pourrait devenir « nestor allume la lumière ». Whisper vérifie.
+                log.info("Vosk a proposé « %s » (confiance %.2f) : phrase pour Nestor, vérifiée par Whisper",
+                         phrase, conf)
                 conf = 0.0
             if phrase and conf >= conf_min and self._take_choice(phrase, final=False):
                 return
@@ -694,6 +803,28 @@ class Engine:
             log.info("Réponse à une fenêtre : %s", text)
             self._show("commande", text)
             hook()
+            return
+        # « Nestor, ajoute du pain à la liste des courses » : Nestor comprend la phrase entière
+        reste = self._pour_nestor(text)
+        if reste is not None:
+            # vos commandes qui commencent par « Nestor » d'abord (« Nestor, historique de la
+            # consommation » ouvre une page) ; sinon Nestor comprend lui-même la phrase.
+            if normalize_phrase(vtext) in cands:
+                log.info("Commande (Whisper) : %s", normalize_phrase(vtext))
+                self._execute(normalize_phrase(vtext), sysmap, cmds)
+                return
+            var = self._chercher_variable(vtext, exe)
+            if var:
+                log.info("Commande variable (Whisper) : %s -> %s", var.modele.phrase, var.valeurs)
+                self._diag(seg, info, type="commande_variable", texte=text, app=exe)
+                self._run_list(var.action, var.libelle)
+                return
+            self._diag(seg, info, type="nestor", texte=text, app=exe)
+            if reste:
+                log.info("Pour Nestor : %s", reste)
+                self.domotique(reste)
+            else:                       # « Nestor. » seul : la phrase suivante est pour lui
+                self._attendre_nestor("phrase", "Nestor vous écoute.")
             return
         n_words = len(normalize_phrase(text).split())
         # ponctuation dite seule (« point », « trois points », « guillemet »…)
