@@ -199,9 +199,22 @@ commandes:
 L'action **Domotique** envoie une phrase à Nestor, l'assistant local (projet séparé, ex-« Maison »,
 `http://127.0.0.1:8765`, réglage `domotique`) qui pilote les prises et les ampoules, et bientôt
 les notes, les tâches et l'agenda.
-- **Mot-clé :** les commandes de l'assistant commencent par « Nestor » dans `config/commandes.yaml`
-  (`"nestor allume [la/le/l'] <appareil>": {domotique: "allume {appareil}"}`) : on dit « Nestor,
-  allume la lumière ». Sans le mot-clé, la phrase reste de la dictée.
+- **Mot-clé « Nestor » (réglage `domotique: mot_cle`) :** une phrase dictée qui commence par
+  « Nestor » est envoyée **entière** à Nestor, qui la comprend lui-même, avec ce qui a été dit
+  tel quel (majuscules, ponctuation) : « Nestor, ajoute du pain à la liste des courses »,
+  « Nestor, crée une liste appelée Cartons », « Nestor, montre la liste des courses »,
+  « Nestor, allume la lumière ». Vos commandes qui commencent par « nestor » dans
+  `config/commandes.yaml` passent d'abord (« Nestor, historique de la consommation »). Sans le
+  mot-clé, la phrase reste de la dictée. Un mot-clé un peu mal entendu (« Nestore ») est
+  accepté. Une commande « nestor … » proposée par Vosk est toujours vérifiée par Whisper (Vosk
+  ne connaît que des phrases toutes faites et pourrait prendre une phrase libre pour une
+  autre).
+- **Questions de Nestor :** « Nestor, crée une liste » → « Comment voulez-vous appeler la
+  nouvelle liste ? ». La question s'affiche dans une fenêtre (gros bouton « Annuler ») ; la
+  phrase suivante est la **réponse** : elle est envoyée à Nestor, pas tapée. « Annule » ou le
+  bouton abandonne ; sans réponse, tout est oublié au bout de 30 s (`attente_reponse_s`).
+  Les questions peuvent s'enchaîner (« ajoute une tâche » → son nom → le rappel).
+  « Nestor. » dit seul : la phrase suivante est pour Nestor.
 - **Réponse :** deux notes claires, et la réponse de Nestor dans la vignette (« Lumière à 50 % »).
   En cas d'échec, le son d'erreur et le message.
 - **Question Oui / Non** de Nestor (« La 3D consomme 18 watts. L'éteindre ? ») : la fenêtre de

@@ -170,3 +170,7 @@ domotique:
   adresse: http://127.0.0.1:8765   # sur ce PC seulement
   delai_s: 8                  # attente maximale de la réponse de Nestor
   listes_toutes_les_s: 60     # relecture des noms des appareils
+  # Une phrase dictée qui commence par ce mot est envoyée entière à Nestor, qui la comprend
+  # (« Nestor, ajoute du pain à la liste des courses ») ; "" pour ne plus le faire.
+  mot_cle: nestor
+  attente_reponse_s: 30       # quand Nestor pose une question, la phrase suivante est la réponse

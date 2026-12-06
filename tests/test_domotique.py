@@ -20,6 +20,7 @@ class FauxNestor:
 
     def __init__(self, reponses=None, absente=False):
         self.recu = []
+        self.repondu = []
         self.reponses = reponses or {}
         self.absente = absente
         self.fait = threading.Event()
@@ -30,6 +31,13 @@ class FauxNestor:
             if self.absente:
                 raise NestorAbsent("refusé")
             return self.reponses.get((texte, confirme), {"ok": True, "reponse": f"OK {texte}"})
+        finally:
+            self.fait.set()
+
+    def repondre(self, texte):
+        self.repondu.append(texte)
+        try:
+            return self.reponses.get(("reponse", texte), {"ok": True, "reponse": f"Réponse {texte}"})
         finally:
             self.fait.set()
 
@@ -220,3 +228,125 @@ def test_client_nestor_absent():
         assert False, "NestorAbsent attendue"
     except NestorAbsent:
         pass
+
+
+# ------------------------------------------------------------------ mot-clé et questions de Nestor
+QUESTION = {"ok": True, "reponse": "Comment voulez-vous appeler la nouvelle liste ?",
+            "question": "Comment voulez-vous appeler la nouvelle liste ?", "attente": "texte"}
+
+
+def avec_attente(monkeypatch):
+    from vocea import confirm_ui
+    ouvertes = []
+    monkeypatch.setattr(confirm_ui, "open_attente", lambda eng, q, s=30: ouvertes.append(q))
+    return ouvertes
+
+
+def test_mot_cle_envoie_la_phrase_entiere(monkeypatch):
+    nestor = FauxNestor()
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    say("Nestor, ajoute du pain à la liste des courses.")
+    assert nestor.recu == [("ajoute du pain à la liste des courses", False)]
+    assert typed == []
+    say("Nestore ajoute Du Café aux courses")            # mot-clé un peu mal entendu
+    assert nestor.recu[-1] == ("ajoute Du Café aux courses", False)
+
+
+def test_sans_mot_cle_c_est_de_la_dictee(monkeypatch):
+    nestor = FauxNestor()
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    nestor.fait.set()
+    say("Il a acheté du Nestlé hier.")
+    assert nestor.recu == [] and typed
+
+
+def test_mot_cle_desactive(monkeypatch):
+    nestor = FauxNestor()
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    e.cfg.settings.setdefault("domotique", {})["mot_cle"] = ""
+    nestor.fait.set()
+    say("Nestor, ajoute du pain à la liste des courses.")
+    assert nestor.recu == [] and typed
+
+
+def test_question_puis_reponse(monkeypatch):
+    ouvertes = avec_attente(monkeypatch)
+    nestor = FauxNestor({("crée une liste", False): QUESTION})
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    say("Nestor, crée une liste")
+    assert e._attente and e._attente["genre"] == "reponse"
+    assert ouvertes == ["Comment voulez-vous appeler la nouvelle liste ?"]
+    say("Bricolage.")                                    # la réponse n'est pas tapée
+    assert nestor.repondu == ["Bricolage."] and typed == []
+    assert e._attente is None
+    assert ("commande", "Réponse Bricolage.") in shown
+
+
+def test_question_enchainee(monkeypatch):
+    avec_attente(monkeypatch)
+    rappel = {"ok": True, "reponse": "Quand ?", "question": "« X » : quand voulez-vous un rappel ?",
+              "attente": "texte"}
+    nestor = FauxNestor({("ajoute une tâche", False): QUESTION, ("reponse", "X"): rappel})
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    say("Nestor, ajoute une tâche")
+    say("X")
+    assert e._attente and e._attente["question"] == "« X » : quand voulez-vous un rappel ?"
+    say("Demain matin")
+    assert nestor.repondu == ["X", "Demain matin"] and e._attente is None and typed == []
+
+
+def test_nestor_seul_puis_phrase(monkeypatch):
+    ouvertes = avec_attente(monkeypatch)
+    nestor = FauxNestor()
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    nestor.fait.set()
+    say("Nestor.")
+    assert e._attente["genre"] == "phrase" and ouvertes == ["Nestor vous écoute."]
+    say("Allume la lumière.")
+    assert nestor.recu == [("Allume la lumière", False)] and typed == []
+
+
+def test_attente_expiree_redevient_dictee(monkeypatch):
+    avec_attente(monkeypatch)
+    nestor = FauxNestor({("crée une liste", False): QUESTION})
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    say("Nestor, crée une liste")
+    e._attente["jusqua"] = 0
+    nestor.fait.set()
+    say("Bonjour à tous.")
+    assert nestor.repondu == [] and typed and e._attente is None
+
+
+def test_annuler_previent_nestor(monkeypatch):
+    avec_attente(monkeypatch)
+    nestor = FauxNestor({("crée une liste", False): QUESTION})
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+    say("Nestor, crée une liste")
+    nestor.fait.clear()
+    e.annuler_attente()
+    nestor.fait.wait(2)
+    assert nestor.repondu == ["annule"] and e._attente is None
+
+
+def test_vosk_ne_decide_pas_seul_pour_nestor(monkeypatch):
+    nestor = FauxNestor()
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, MODELES)
+
+    class V:
+        def recognize(self, s, wake_only=False):
+            return "nestor allume la lumière", 0.97      # Vosk se trompe, très sûr de lui
+    e.vosk = V()
+    say("Nestor, ajoute du lait aux courses")
+    assert nestor.recu == [("ajoute du lait aux courses", False)]
+
+
+def test_vos_commandes_nestor_d_abord(monkeypatch):
+    ouverts = []
+    nestor = FauxNestor()
+    e, say, typed, shown, _ = make_engine(monkeypatch, nestor, {
+        **MODELES, "nestor historique [de] [la/le/l'/du] <appareil>": {"lancer": "page?{appareil}"},
+        "nestor allume [la/le/l'] <appareil>": {"domotique": "allume {appareil}"}})
+    e._run_list = lambda action, libelle: ouverts.append(action)
+    nestor.fait.set()
+    say("Nestor, historique de la télé.")
+    assert ouverts == [{"lancer": "page?télé"}] and nestor.recu == []

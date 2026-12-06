@@ -116,7 +116,7 @@ DEFAULT_SETTINGS: dict = {
     "sons": True,
     # Nestor : service local qui pilote les prises et ampoules (projet séparé)
     "domotique": {"actif": True, "adresse": "http://127.0.0.1:8765", "delai_s": 8,
-                  "listes_toutes_les_s": 60},
+                  "listes_toutes_les_s": 60, "mot_cle": "nestor", "attente_reponse_s": 30},
 }
 
 

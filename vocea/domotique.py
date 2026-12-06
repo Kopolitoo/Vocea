@@ -50,6 +50,10 @@ class Client:
         """Exécute une phrase : {"ok", "reponse", "confirmation"?}."""
         return self._appel("POST", "/phrase", {"texte": texte, "confirme": confirme})
 
+    def repondre(self, texte: str) -> dict:
+        """Réponse à la question que Nestor vient de poser (« Comment l'appeler ? »)."""
+        return self._appel("POST", "/reponse", {"texte": texte})
+
     def comprendre(self, texte: str) -> bool:
         """Nestor comprend-elle la phrase ? (rien n'est exécuté)"""
         return bool(self._appel("POST", "/comprendre", {"texte": texte}, delai=1.0).get("compris"))
