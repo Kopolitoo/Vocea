@@ -163,10 +163,10 @@ sons_appris:
 lecture:
   decompte_s: 3               # pause avant chaque phrase, avec décompte « 3… 2… 1… À vous ! » (0 = aucune)
 
-# Domotique : Maison, service local qui pilote prises et ampoules (projet séparé).
+# Domotique : Nestor, service local qui pilote prises et ampoules (projet séparé).
 # Action « domotique » des commandes, et listes <appareil> <ampoule> <imprimante> <couleur>.
 domotique:
   actif: true
   adresse: http://127.0.0.1:8765   # sur ce PC seulement
-  delai_s: 8                  # attente maximale de la réponse de Maison
+  delai_s: 8                  # attente maximale de la réponse de Nestor
   listes_toutes_les_s: 60     # relecture des noms des appareils

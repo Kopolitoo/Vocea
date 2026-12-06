@@ -708,7 +708,7 @@ class CommandsTab(_ListPane):
         elif kind == "secret":
             self._secret_form(d, i, str(val))
         elif kind == "domotique":
-            ttk.Label(d, text="Phrase envoyée à Maison (la domotique) :").pack(anchor="w")
+            ttk.Label(d, text="Phrase envoyée à Nestor (la domotique) :").pack(anchor="w")
             var_entry(val, 50)[1].pack(anchor="w", pady=4)
             ttk.Label(d, text="Exemples : allume la lumière · lumière à 50 % · salon en jaune\n"
                               "{appareil}, {nombre}… sont remplacés par ce que vous avez dit "

@@ -114,7 +114,7 @@ DEFAULT_SETTINGS: dict = {
                     "confiance_vosk": 0.95, "garder_hesitations": True, "sons_courts": True, "seuil_court": 0.08},
     "demarrage": {"etat": "actif"},
     "sons": True,
-    # Maison : service local qui pilote les prises et ampoules (projet séparé)
+    # Nestor : service local qui pilote les prises et ampoules (projet séparé)
     "domotique": {"actif": True, "adresse": "http://127.0.0.1:8765", "delai_s": 8,
                   "listes_toutes_les_s": 60},
 }
