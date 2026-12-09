@@ -167,7 +167,7 @@ class Engine:
             self.asr.load()
             vosk_dir = MODELS_DIR / self.cfg.section("commandes").get("modele_vosk", "vosk-model-small-fr-0.22")
             self.vosk = VoskGrammar(vosk_dir)
-            self.text = TextProcessor(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
+            self.text = TextProcessor(self.cfg.settings, self.cfg.case_words, self.cfg.vocab_replacements)
             self._charger_listes_nestor()       # avant la grammaire : « allume la lumière » dès le départ
             self._rebuild_grammar()
             self.sons.command_key = self._command_key
@@ -334,7 +334,7 @@ class Engine:
     def _apply_config(self) -> None:
         with self._lock:
             self.nestor = domotique_mod.depuis_reglages(self.cfg.section("domotique"))
-            self.text.update(self.cfg.settings, self.cfg.vocab_words, self.cfg.vocab_replacements)
+            self.text.update(self.cfg.settings, self.cfg.case_words, self.cfg.vocab_replacements)
             self._rebuild_grammar()
             self.audio.segmenter.update(self.cfg.section("detection_parole"))
 

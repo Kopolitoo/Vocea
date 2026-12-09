@@ -31,6 +31,9 @@ def collecte_temporaire(tmp_path, monkeypatch):
     # vos réglages personnels : jamais ceux de la machine pendant les tests
     from vocea import config
     monkeypatch.setattr(config, "PERSONAL_SETTINGS_FILE", tmp_path / "reglages_perso.yaml")
+    # les fenêtres ouvertes par les tests ne prennent pas le premier plan (pas d'appui sur Alt)
+    from vocea import winapi
+    monkeypatch.setattr(winapi, "activate", lambda hwnd, timeout=1.0: True)
     return tmp_path / "collecte"
 
 
