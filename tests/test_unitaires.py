@@ -164,3 +164,49 @@ def test_analyse_lecture_memes_mots_autre_ecriture():
     tp = TextProcessor(cfg.settings, [], {})
     assert pipeline("Tapez un trait.", tp, set()) == ("", ["tapez un trait"])
     assert pipeline("Bonjour à tous.", tp, set())[1] == []
+
+
+# ------------------------------------------------- « activer toutes majuscules / minuscules »
+def test_prefixe_majuscules_minuscules():
+    from vocea.textproc import TextProcessor
+    t = TextProcessor({"texte": {}}, ["GitHub"], {})
+    assert t.process("Activez toutes majuscules, attention danger.", ".") == " ATTENTION DANGER."
+    assert t.process("activer toute minuscule GitHub Bonjour", None) == "github bonjour"
+    assert t.process("Activez toutes majuscules vingt deux euros", None) == "22 EUROS"
+    # sans le verbe, ou sans texte après : c'est du texte ordinaire
+    assert t.process("Tout en majuscules, c'est mieux.", None) == "Tout en majuscules, c'est mieux."
+    assert t.process("Activé tout en majuscules", None) == "Activé tout en majuscules"
+
+
+def test_casse_des_mots_prioritaires():
+    from vocea.config import Config
+    c = Config.__new__(Config)
+    c.vocab_priority, c.vocab_words = ["Vocea", "GitHub"], ["useState", "GitHub"]
+    assert c.case_words == ["Vocea", "GitHub", "useState"]
+
+
+# ------------------------------------------- clics quand une fenêtre administrateur est devant
+def test_clic_par_assistant_si_fenetre_administrateur(monkeypatch):
+    from vocea import acces, actions, winapi
+    faits, assistant = [], []
+    monkeypatch.setattr(actions._mouse, "click", lambda b, n=1: faits.append((str(b), n)))
+    monkeypatch.setattr(acces, "mouse", lambda k: (assistant.append(k), (True, "cliqué"))[1])
+    monkeypatch.setattr(winapi, "foreground_elevated", lambda: False)
+    actions.mouse_action("clic")
+    assert len(faits) == 1 and assistant == []
+    monkeypatch.setattr(winapi, "foreground_elevated", lambda: True)
+    actions.mouse_action("clic")
+    actions.mouse_action("double clic")
+    assert assistant == ["clic", "double_clic"] and len(faits) == 1
+    # assistant absent ou en échec : Vocea essaie quand même lui-même
+    monkeypatch.setattr(acces, "mouse", lambda k: (False, "assistant d'accessibilité non installé"))
+    actions.mouse_action("clic_droit")
+    assert len(faits) == 2
+
+
+def test_processus_eleve():
+    import os
+    from vocea import winapi
+    assert winapi.process_elevated(os.getpid()) is False
+    assert winapi.process_elevated(0) is False
+    assert winapi.process_elevated(0x7FFFFFF0) is False         # processus inexistant

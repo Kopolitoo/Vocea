@@ -91,6 +91,7 @@ def test_moteur(monkeypatch):
     monkeypatch.setattr(engine_mod.actions_mod.winapi, "press_combo", lambda c: keys.append(c))
     e.apps.entries = [{"nom": "Brave", "cle": "brave", "type": "startapp", "cible": "Brave"}]
     monkeypatch.setattr(e.apps, "launch", lambda entry: launched.append(entry["nom"]))
+    monkeypatch.setattr(e.apps, "open_window", lambda entry: None)   # Brave pas déjà ouvert sur cette machine
 
     class V:
         def recognize(self, seg, wake_only=False):

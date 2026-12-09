@@ -129,6 +129,13 @@ FORMATTERS = {
 }
 
 
+# « activer toutes majuscules attention danger » -> ATTENTION DANGER (minuscules de même).
+# Le verbe est exigé pour qu'une phrase qui commence par « tout en majuscules » reste du texte.
+CASE_PREFIX = re.compile(
+    r"^\s*activ(?:ez|er|ée|és|e|é)\s+(?:tout(?:es|e|s)?\s+)?(?:en\s+)?(majuscules?|minuscules?)(?!\w)[\s,.:;!-]*",
+    re.IGNORECASE)
+
+
 NOUN_BEFORE_POINT = {"au", "à", "le", "un", "ce", "du", "mon", "ton", "son", "notre", "votre", "leur",
                      "quel", "bon", "mauvais", "même", "dernier", "premier", "chaque", "tel", "aucun"}
 
@@ -312,6 +319,12 @@ class TextProcessor:
         formatted = self.format_code(text)
         if formatted is not None:
             return self._join(prev, formatted, code_mode=True, raw=True, space_before=space_before)
+
+        m = CASE_PREFIX.match(text)
+        if m and text[m.end():].strip():
+            rest = self.process(text[m.end():], None, code_mode=code_mode)
+            rest = rest.upper() if m.group(1).lower().startswith("maj") else rest.lower()
+            return self._join(prev, rest, code_mode, raw=True, space_before=space_before)
 
         if code_mode or self.final_period == "retirer":
             if text.endswith(".") and not text.endswith(".."):

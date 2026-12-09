@@ -227,6 +227,18 @@ def prepare(top, w: int | None = None, h: int | None = None) -> None:
         top.geometry(f"{int(w * s)}x{int(h * s)}")
 
 
+def bring_to_front(top) -> None:
+    """Passe la fenêtre au premier plan, même si une autre application est active : Windows
+    refuse sinon (« focus stealing ») et ce qu'on tape ou dicte irait dans l'autre fenêtre."""
+    try:
+        top.update_idletasks()
+        hwnd = int(top.wm_frame(), 16)
+    except (tk.TclError, ValueError):
+        return
+    from . import winapi
+    threading.Thread(target=lambda: winapi.activate(hwnd), daemon=True).start()
+
+
 def ensure_started() -> int:
     """Démarre (ou redémarre) le fil des fenêtres si besoin ; renvoie sa génération."""
     global _thread

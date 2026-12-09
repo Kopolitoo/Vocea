@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pyperclip
 from pynput import mouse
 
-from . import winapi
+from . import acces, winapi
 from .macros import play_macro
 
 if TYPE_CHECKING:
@@ -77,6 +77,13 @@ def insert_text(text: str, method: str = "presse_papiers", newline: str = "enter
 
 def mouse_action(kind: str) -> None:
     k = str(kind).lower().replace(" ", "_")
+    if k in acces.MOUSE and winapi.foreground_elevated():
+        # fenêtre lancée en administrateur au premier plan (PowerShell, resmon…) : Windows jette
+        # les clics de Vocea, même ailleurs à l'écran. L'assistant UIAccess, lui, peut cliquer.
+        ok, msg = acces.mouse(k)
+        log.info("Clic par l'assistant (fenêtre administrateur au premier plan) : %s", msg)
+        if ok:
+            return
     if k in ("clic", "clic_gauche", "click", "left"):
         _mouse.click(mouse.Button.left)
     elif k in ("double_clic", "double", "double_click"):
