@@ -117,9 +117,13 @@ jobs:
           $assistantAvant = (Get-Item "$env:ProgramFiles\Vocea\VoceaAcces.exe").LastWriteTime
           # Mise à jour : la même version installée par-dessus doit réussir aussi.
           Remove-Item "$app\logs\installation.log"
+          # Comme chez l'utilisateur : un .venv dont Python ne démarre plus doit être refait.
+          (Get-Content "$app\.venv\pyvenv.cfg") -replace '^home = .*$', 'home = C:\introuvable' | Set-Content "$app\.venv\pyvenv.cfg"
           Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$PWD\build\setup2.log" -Wait
           Get-Content "$app\logs\installation.log" | Select-Object -Last 15
           if (-not (Select-String -Path "$app\logs\installation.log" -Pattern 'Installation terminée' -Quiet)) { Write-Host "::error::La mise à jour par-dessus a échoué."; exit 1 }
+          & "$app\.venv\Scripts\python.exe" -c "print('Python du .venv refait : OK')"
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::Le .venv cassé n'a pas été refait."; exit 1 }
           if ((Get-Item "$env:ProgramFiles\Vocea\VoceaAcces.exe").LastWriteTime -ne $assistantAvant) { Write-Host "::error::L'assistant a été réinstallé alors qu'il était à jour."; exit 1 }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Vocea.lnk")) { Write-Host "::error::Raccourci du menu Démarrer absent."; exit 1 }
           # Le lanceur : son nom pour Windows, puis il doit démarrer le Python de Vocea.

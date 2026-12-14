@@ -24,21 +24,39 @@ try {
 
     Write-Host "Vocea : installation de Python 3.12 et des modules (plusieurs minutes, environ 2 Go à télécharger)..."
     $env:UV_PYTHON_INSTALL_DIR = "$PSScriptRoot\.python"
-    # Mise à jour : si le Python de .venv marche déjà, on le garde. Réinstaller Python
-    # recréerait le lien « cpython-3.12-… » de .python, ce que Windows 11 refuse quand le
-    # lien existe déjà (« point de montage non approuvé », erreur 448).
-    $pythonOk = $false
-    if (Test-Path .venv\Scripts\python.exe) {
-        & .venv\Scripts\python.exe -c "import sys" 2>$null
-        $pythonOk = ($LASTEXITCODE -eq 0)
+    # Python 3.12 dans .python : réinstallé seulement s'il manque. Le venv pointe sur le dossier
+    # complet (cpython-3.12.N-…) et non sur le lien « cpython-3.12-… » que uv crée à côté :
+    # Windows 11 refuse de recréer ce lien quand il existe déjà (« point de montage non
+    # approuvé », erreur 448), et un lien cassé empêchait Python de démarrer.
+    function Trouver-Python {
+        Get-ChildItem .python -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^cpython-3\.12\.\d+-windows' -and (Test-Path "$($_.FullName)\python.exe") } |
+            Sort-Object { [version]($_.Name -replace '^cpython-(3\.12\.\d+)-.*$', '$1') } | Select-Object -Last 1
     }
-    if (-not $pythonOk) {
+    $dossierPython = Trouver-Python
+    if (-not $dossierPython) {
+        $lien = ".python\cpython-3.12-windows-x86_64-none"
+        if (Test-Path $lien) { cmd /c rmdir "$PSScriptRoot\$lien" | Out-Null }
         & $uv python install 3.12
         if ($LASTEXITCODE -ne 0) { throw "Python 3.12 n'a pas pu être installé." }
-        & $uv venv .venv --python 3.12 --clear
-        if ($LASTEXITCODE -ne 0) { throw "L'environnement .venv n'a pas pu être créé." }
+        $dossierPython = Trouver-Python
+        if (-not $dossierPython) { throw "Python 3.12 est introuvable dans .python après son installation." }
     } else {
-        Write-Host "Python 3.12 déjà installé : gardé."
+        Write-Host "Python 3.12 déjà installé : gardé ($($dossierPython.Name))."
+    }
+
+    # Le .venv : gardé s'il marche (sans arrêter le script si Python écrit une erreur).
+    $pythonOk = $false
+    if (Test-Path .venv\Scripts\python.exe) {
+        $preference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & .venv\Scripts\python.exe -c "import sys" 2>&1 | Out-Null
+        $pythonOk = ($LASTEXITCODE -eq 0)
+        $ErrorActionPreference = $preference
+    }
+    if (-not $pythonOk) {
+        & $uv venv .venv --python "$($dossierPython.FullName)\python.exe" --clear
+        if ($LASTEXITCODE -ne 0) { throw "L'environnement .venv n'a pas pu être créé." }
     }
     & $uv pip install --python .venv\Scripts\python.exe -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw "Les modules de requirements.txt n'ont pas pu être installés." }
