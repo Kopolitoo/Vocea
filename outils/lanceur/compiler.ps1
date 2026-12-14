@@ -8,11 +8,11 @@ $racine = (Resolve-Path (Join-Path $ici '..\..')).Path
 if (-not $Sortie) { $Sortie = $racine }
 $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 # Le numéro de version, dans un fichier à part (attribut AssemblyFileVersion).
-$version = Join-Path ([IO.Path]::GetTempPath()) 'VoceaVersion.cs'
+$fichierVersion = Join-Path ([IO.Path]::GetTempPath()) 'VoceaVersion.cs'
 "[assembly: System.Reflection.AssemblyVersion(""$Version.0"")]`n[assembly: System.Reflection.AssemblyFileVersion(""$Version.0"")]" |
-    Set-Content -Encoding UTF8 $version
+    Set-Content -Encoding UTF8 $fichierVersion
 & "$fw\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 /out:"$Sortie\Vocea.exe" `
     /win32icon:"$racine\vocea.ico" /r:System.Windows.Forms.dll `
-    "$ici\Vocea.cs" $version
+    "$ici\Vocea.cs" $fichierVersion
 if ($LASTEXITCODE -ne 0) { throw "Échec de la compilation du lanceur" }
 Write-Output "Compilé : $Sortie\Vocea.exe"
