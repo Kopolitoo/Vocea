@@ -33,9 +33,12 @@ vidéo pour le modèle `large-v3`), un micro et une connexion Internet pendant l
 1. Télécharger `Vocea-…-setup.exe` sur la [page des versions](https://github.com/Kopolitoo/Vocea/releases/latest)
    (ou depuis [kopol.xyz](https://kopol.xyz)) et le lancer. Pas besoin d'être administrateur :
    Vocea s'installe dans `%LOCALAPPDATA%\Programs\Vocea`.
-2. Une seule page : raccourci sur le bureau (coché), démarrage avec Windows (décoché).
+2. Une seule page : raccourci sur le bureau (coché), démarrage avec Windows (décoché),
+   assistant d'accessibilité (coché, voir plus bas « cliquer dans Windows Hello »).
    Cliquer *Installer*. Une fenêtre noire montre ensuite le téléchargement de Python et
-   des modules (plusieurs minutes, environ 2 Go).
+   des modules (plusieurs minutes, environ 2 Go). Pour l'assistant, Windows demande ensuite
+   votre accord (contrôle de compte) : répondre *Oui*. Une mise à jour ne le redemande que si
+   l'assistant a changé.
 3. Au premier lancement, le modèle Whisper est téléchargé (quelques minutes, icône bleue),
    puis Vocea écoute.
 4. Si le micro voulu n'est pas celui de Windows par défaut : menu Démarrer → *Vocea - outils*

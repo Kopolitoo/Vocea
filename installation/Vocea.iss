@@ -74,12 +74,18 @@ fr.Autres=Autres options :
 fr.Journal=Vocea avec le journal
 fr.Reparer=Réparer l'installation de Vocea
 fr.Micros=Lister les micros
+fr.Acces=Assistant d'accessibilité : cliquer à la voix dans Windows Hello, le contrôle de compte et les programmes administrateur (Windows demandera votre accord)
+fr.AccesEnCours=Installation de l'assistant d'accessibilité (répondez Oui à la question de Windows)…
+fr.AccesRate=L'assistant d'accessibilité n'a pas pu être installé (question de Windows refusée ?). Vocea marche sans lui, mais ne peut pas cliquer dans Windows Hello ni le contrôle de compte.%n%nPour réessayer : relancer cette installation.
 
 [Tasks]
 ; Raccourci sur le bureau, coché (la case garde le dernier choix lors d'une mise à jour).
 Name: "bureau"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 ; Démarrage avec Windows : décoché, c'est à l'utilisateur de le choisir.
 Name: "demarrage"; Description: "{cm:Demarrage}"; GroupDescription: "{cm:Autres}"; Flags: unchecked
+; L'assistant UIAccess (outils\acces) : coché. Installé dans Program Files\Vocea avec l'accord
+; de Windows (contrôle de compte), seulement s'il manque, a changé ou obéit à un autre dossier.
+Name: "acces"; Description: "{cm:Acces}"; GroupDescription: "{cm:Autres}"
 
 [InstallDelete]
 ; Le code : vidé avant la copie, pour qu'aucun ancien fichier ne reste.
@@ -189,6 +195,39 @@ begin
       mbError, MB_OK, IDOK);
 end;
 
+// Installe l'assistant d'accessibilité (outils\acces\installer.ps1 -SiBesoin). Le script demande
+// lui-même les droits d'administrateur (question du contrôle de compte), seulement si besoin.
+procedure InstallerAssistant;
+var
+  ResultCode: Integer;
+begin
+  WizardForm.StatusLabel.Caption := CustomMessage('AccesEnCours');
+  if not (Exec(PowerShell,
+    '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\outils\acces\installer.ps1') + '" -SiBesoin',
+    ExpandConstant('{app}\outils\acces'), SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0)) then
+    SuppressibleMsgBox(CustomMessage('AccesRate'), mbError, MB_OK, IDOK);
+end;
+
+// Vrai si l'assistant installé dans Program Files\Vocea obéit à ce dossier-ci.
+function AssistantDeCeDossier: Boolean;
+var
+  Contenu: AnsiString;
+begin
+  Result := LoadStringFromFile(ExpandConstant('{commonpf64}\Vocea\autorise.txt'), Contenu)
+    and (Pos(Uppercase(ExpandConstant('{app}')), Uppercase(String(Contenu))) > 0);
+end;
+
+// Désinstallation : retire l'assistant (avec l'accord de Windows) s'il obéit à ce dossier.
+procedure RetirerAssistant;
+var
+  ResultCode: Integer;
+begin
+  if AssistantDeCeDossier then
+    ShellExec('runas', PowerShell,
+      '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\outils\acces\desinstaller_admin.ps1') + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 function EnvironnementPret: Boolean;
 begin
   Result := EnvironnementOk and FileExists(ExpandConstant('{app}\.venv\Scripts\pythonw.exe'));
@@ -203,7 +242,18 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     InstallerEnvironnement;
+    if WizardIsTaskSelected('acces') then
+      InstallerAssistant;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  // Avant que les fichiers soient retirés (le script est encore là).
+  if CurUninstallStep = usUninstall then
+    RetirerAssistant;
 end;
 
 function InitializeUninstall: Boolean;

@@ -6,9 +6,25 @@
 #   3. en administrateur : copie dans Program Files\Vocea, fait confiance au certificat ;
 #   4. supprime la clé privée : plus rien ne peut être signé avec ce certificat.
 # Désinstaller : desinstaller_admin.ps1 (en administrateur).
+#
+# -SiBesoin (utilisé par l'installateur de Vocea) : ne fait rien si l'assistant installé vient
+# déjà de ces sources et obéit déjà à ce dossier (pas de question du contrôle de compte).
+param([switch]$SiBesoin)
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
 $vocea = (Resolve-Path "$here\..\..").Path.TrimEnd("\")       # dossier de Vocea (seul appelant accepté)
+$installe = Join-Path $env:ProgramFiles "Vocea"
+$sha = [System.Security.Cryptography.SHA256]::Create()
+$octets = [IO.File]::ReadAllBytes("$here\VoceaAcces.cs") + [IO.File]::ReadAllBytes("$here\VoceaAcces.manifest")
+$empreinte = -join ($sha.ComputeHash($octets) | ForEach-Object { $_.ToString("x2") })
+if ($SiBesoin -and (Test-Path "$installe\VoceaAcces.exe") -and (Test-Path "$installe\autorise.txt") -and (Test-Path "$installe\source.txt")) {
+    $autoriseActuel = (Get-Content "$installe\autorise.txt" -Raw).Trim()
+    $sourceActuelle = (Get-Content "$installe\source.txt" -Raw).Trim()
+    if ($autoriseActuel -eq $vocea -and $sourceActuelle -eq $empreinte) {
+        "Assistant d'accessibilité déjà à jour pour $vocea"
+        exit 0
+    }
+}
 $build = "$here\build"
 & "$here\compiler.ps1"
 
@@ -22,10 +38,11 @@ $journal = "$build\installation.log"
 if (Test-Path $journal) { Remove-Item $journal }
 # attention : pas de « \ » juste avant un guillemet (il l'échapperait)
 $a = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$here\installer_admin.ps1`" -Exe `"$build\VoceaAcces.exe`" " +
-     "-Cer `"$build\VoceaAcces.cer`" -Autorise `"$vocea`" -Journal `"$journal`""
+     "-Cer `"$build\VoceaAcces.cer`" -Autorise `"$vocea`" -Journal `"$journal`" -Empreinte $empreinte"
 $p = Start-Process powershell -Verb RunAs -ArgumentList $a -PassThru -WindowStyle Hidden
 if (-not $p.WaitForExit(120000)) { throw "L'installation administrateur ne s'est pas terminée" }
 Get-Content $journal -Encoding utf8
+if (-not (Select-String -Path $journal -Pattern 'TERMINÉ' -Quiet -Encoding utf8)) { throw "L'installation administrateur n'a pas abouti (voir $journal)" }
 
 # la clé privée n'est plus utile : on la supprime (les anciens certificats aussi)
 Get-ChildItem Cert:\CurrentUser\My | Where-Object Subject -eq $subject |
