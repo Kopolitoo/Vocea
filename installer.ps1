@@ -33,17 +33,24 @@ try {
             Where-Object { $_.Name -match '^cpython-3\.12\.\d+-windows' -and (Test-Path "$($_.FullName)\python.exe") } |
             Sort-Object { [version]($_.Name -replace '^cpython-(3\.12\.\d+)-.*$', '$1') } | Select-Object -Last 1
     }
+    $lien = ".python\cpython-3.12-windows-x86_64-none"
     $dossierPython = Trouver-Python
     if (-not $dossierPython) {
-        $lien = ".python\cpython-3.12-windows-x86_64-none"
         if (Test-Path $lien) { cmd /c rmdir "$PSScriptRoot\$lien" | Out-Null }
         & $uv python install 3.12
-        if ($LASTEXITCODE -ne 0) { throw "Python 3.12 n'a pas pu être installé." }
+        $codeUv = $LASTEXITCODE
+        # Après avoir installé Python, uv crée le lien « cpython-3.12-… ». Lancé depuis
+        # l'installateur, sur certains Windows 11, ce lien est refusé même à la première
+        # installation (erreur 448) et uv renvoie une erreur alors que Python est bien là :
+        # on ne se sert pas de ce lien (vu avec Nestor 0.1.0).
         $dossierPython = Trouver-Python
-        if (-not $dossierPython) { throw "Python 3.12 est introuvable dans .python après son installation." }
+        if (-not $dossierPython) { throw "Python 3.12 n'a pas pu être installé." }
+        if ($codeUv -ne 0) { Write-Host "Lien « cpython-3.12 » refusé par Windows (sans importance) : Python est bien installé." }
     } else {
         Write-Host "Python 3.12 déjà installé : gardé ($($dossierPython.Name))."
     }
+    # Le lien lui-même est retiré : ni uv ni le .venv ne passent par lui.
+    if (Test-Path $lien) { try { cmd /c rmdir "$PSScriptRoot\$lien" | Out-Null } catch { } }
 
     # Le .venv : gardé s'il marche (sans arrêter le script si Python écrit une erreur).
     $pythonOk = $false
