@@ -3,7 +3,7 @@
 #   pwsh installation/fabriquer.ps1 <version> <dossier de destination>
 #
 # À lancer dans une copie propre du dépôt (celle de GitHub : aucun fichier personnel).
-# Télécharge uv (version fixe, empreinte SHA-256 vérifiée) dans outils\uv, puis installe
+# Compile le lanceur Vocea.exe (outils\lanceur). Télécharge uv (version fixe, empreinte SHA-256 vérifiée) dans outils\uv, puis installe
 # Inno Setup sur la machine GitHub s'il n'y est pas (avec Chocolatey, version fixe).
 # Utilisé par .github/workflows/installateur.yml.
 
@@ -27,6 +27,10 @@ $empreinte = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 if ($empreinte -ne $uvEmpreinte) { Write-Host "::error::Empreinte de uv inattendue : $empreinte"; exit 1 }
 Expand-Archive $zip -DestinationPath $uvDossier -Force
 Remove-Item (Join-Path $uvDossier 'uvx.exe'), (Join-Path $uvDossier 'uvw.exe') -ErrorAction SilentlyContinue
+
+# Le lanceur Vocea.exe (nom et icône de Vocea dans Windows), à la racine de la copie.
+& (Join-Path $racine 'outils\lanceur\compiler.ps1') -Version $Version -Sortie $racine
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $racine 'Vocea.exe'))) { Write-Host '::error::Le lanceur Vocea.exe n''a pas pu être compilé.'; exit 1 }
 
 $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
 if (-not (Test-Path $iscc)) {

@@ -53,7 +53,7 @@ ShowLanguageDialog=no
 CloseApplications=no
 WizardStyle=modern
 SetupIconFile={#Source}\vocea.ico
-UninstallDisplayIcon={app}\vocea.ico
+UninstallDisplayIcon={app}\Vocea.exe
 UninstallDisplayName=Vocea
 ; Python, les modules (bibliothèques NVIDIA comprises) et les modèles, téléchargés après la
 ; copie : environ 6 Go en tout.
@@ -89,6 +89,7 @@ Type: filesandordirs; Name: "{app}\vocea"
 ; Le programme. Uniquement des fichiers suivis par git : la copie du dépôt faite sur GitHub
 ; ne contient aucun fichier personnel (voir .gitignore).
 Source: "{#Source}\vocea\*.py"; DestDir: "{app}\vocea"; Flags: ignoreversion
+Source: "{#Source}\outils\lanceur\*"; DestDir: "{app}\outils\lanceur"; Flags: ignoreversion
 Source: "{#Source}\outils\acces\*"; DestDir: "{app}\outils\acces"; Flags: ignoreversion
 Source: "{#Source}\outils\uv\uv.exe"; DestDir: "{app}\outils\uv"; Flags: ignoreversion
 Source: "{#Source}\graphisme\*.png"; DestDir: "{app}\graphisme"; Flags: ignoreversion
@@ -105,14 +106,17 @@ Source: "{#Source}\lancer.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lancer_console.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\lister_micros.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\vocea.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Source}\Vocea.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Source}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-; « pythonw » : sans fenêtre noire, comme lancer.bat (l'icône va dans la zone de notification).
-Name: "{autoprograms}\Vocea"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m vocea"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"
-Name: "{autodesktop}\Vocea"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m vocea"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"; Tasks: bureau
-Name: "{userstartup}\Vocea"; Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m vocea"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"; Tasks: demarrage
+; Vocea.exe (outils\lanceur) lance « pythonw -m vocea » comme lancer.bat, sans fenêtre noire ;
+; grâce à lui, Windows affiche « Vocea » et son icône (et non « pythonw ») dans le menu Démarrer
+; et dans les applications au démarrage.
+Name: "{autoprograms}\Vocea"; Filename: "{app}\Vocea.exe"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"
+Name: "{autodesktop}\Vocea"; Filename: "{app}\Vocea.exe"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"; Tasks: bureau
+Name: "{userstartup}\Vocea"; Filename: "{app}\Vocea.exe"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"; Tasks: demarrage
 ; Les outils, dans un dossier à part du menu Démarrer.
 Name: "{autoprograms}\Vocea - outils\{cm:Journal}"; Filename: "{app}\lancer_console.bat"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"
 Name: "{autoprograms}\Vocea - outils\{cm:Micros}"; Filename: "{app}\lister_micros.bat"; WorkingDir: "{app}"; IconFilename: "{app}\vocea.ico"
@@ -120,7 +124,7 @@ Name: "{autoprograms}\Vocea - outils\{cm:Reparer}"; Filename: "powershell.exe"; 
 
 [Run]
 ; Dernière page : « Exécuter Vocea » (coché), seulement si Python et les modules sont là.
-Filename: "{app}\.venv\Scripts\pythonw.exe"; Parameters: "-m vocea"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Vocea}"; Flags: nowait postinstall skipifsilent; Check: EnvironnementPret
+Filename: "{app}\Vocea.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Vocea}"; Flags: nowait postinstall skipifsilent; Check: EnvironnementPret
 
 [UninstallDelete]
 ; Ce qui a été téléchargé ou fabriqué après la copie (plusieurs Go). Les fichiers personnels
@@ -135,6 +139,7 @@ Type: dirifempty; Name: "{app}\config"
 Type: dirifempty; Name: "{app}\macros"
 Type: dirifempty; Name: "{app}\outils\uv"
 Type: dirifempty; Name: "{app}\outils\acces"
+Type: dirifempty; Name: "{app}\outils\lanceur"
 Type: dirifempty; Name: "{app}\outils"
 Type: dirifempty; Name: "{app}"
 
