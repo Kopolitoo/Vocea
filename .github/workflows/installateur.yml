@@ -110,6 +110,7 @@ jobs:
           Pop-Location
           # L'assistant d'accessibilité (case cochée par défaut) : installé, et obéissant à ce dossier.
           Get-Content "$app\logs\assistant.log" -ErrorAction SilentlyContinue
+          Select-String -Path "$PWD\build\setup.log" -Pattern 'acces|Exec|powershell|Tâche|task' | Select-Object -Last 20
           if (-not (Test-Path "$env:ProgramFiles\Vocea\VoceaAcces.exe")) { Write-Host "::error::Assistant d'accessibilité absent."; exit 1 }
           Get-Content "$env:ProgramFiles\Vocea\autorise.txt"
           if ((Get-Content "$env:ProgramFiles\Vocea\autorise.txt" -Raw).Trim() -ne $app) { Write-Host "::error::L'assistant n'obéit pas à $app."; exit 1 }
