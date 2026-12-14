@@ -1,0 +1,131 @@
+# L'installateur Vocea-<version>-setup.exe (Inno Setup, voir installation/Vocea.iss).
+#
+# - À chaque pull request ou envoi sur main qui touche l'installation : GitHub fabrique
+#   l'installateur pour vérifier qu'il se construit (téléchargeable dans l'onglet « Actions »,
+#   rubrique « Artifacts », pendant 7 jours). Rien n'est publié.
+# - Publier une version : onglet « Actions » > « Installateur » > « Run workflow », taper le
+#   numéro de version (le même que vocea/__init__.py, par exemple 0.1.0). GitHub fabrique
+#   l'installateur et prépare une release en BROUILLON. Rien n'est public : ouvrir la page
+#   « Releases », relire le brouillon et cliquer « Publish release ». L'étiquette v0.1.0 est
+#   créée à ce moment-là.
+
+name: Installateur
+
+on:
+  pull_request:
+    paths:
+      - "installation/**"
+      - "installer.ps1"
+      - "requirements.txt"
+      - ".github/workflows/installateur.yml"
+  push:
+    branches: [main]
+    paths:
+      - "installation/**"
+      - "installer.ps1"
+      - "requirements.txt"
+      - ".github/workflows/installateur.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version, trois nombres séparés par des points (par exemple 0.1.0)"
+        required: true
+
+# Écriture : nécessaire pour préparer le brouillon de release (seulement à la main).
+permissions:
+  contents: write
+
+concurrency:
+  group: installateur-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  installateur:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Numéro de version
+        shell: pwsh
+        run: |
+          $code = (Select-String -Path vocea/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          $version = '${{ inputs.version }}'
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch') {
+            if ($version -notmatch '^\d+\.\d+\.\d+$') { Write-Host "::error::'$version' n'est pas un numéro comme 0.1.0"; exit 1 }
+            if ('${{ github.ref }}' -ne 'refs/heads/main') { Write-Host "::error::Une version se publie depuis main seulement."; exit 1 }
+            if ($version -ne $code) { Write-Host "::error::vocea/__init__.py indique $code, pas $version : le mettre à jour d'abord."; exit 1 }
+            gh release view "v$version" 2>$null
+            if ($LASTEXITCODE -eq 0) { Write-Host "::error::La version $version existe déjà (page Releases)."; exit 1 }
+            $global:LASTEXITCODE = 0
+          } else {
+            $version = $code
+          }
+          "VERSION=$version" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Vérifier la syntaxe de installer.ps1
+        shell: pwsh
+        run: |
+          $erreurs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/installer.ps1", [ref]$null, [ref]$erreurs) | Out-Null
+          if ($erreurs) { $erreurs | ForEach-Object { Write-Host "::error::installer.ps1 : $_" }; exit 1 }
+
+      - name: Fabriquer l'installateur
+        shell: pwsh
+        run: ./installation/fabriquer.ps1 $env:VERSION build/installateur
+
+      # Rien de personnel dans le dépôt (voir .gitignore), mais on vérifie quand même que
+      # la copie à livrer ne contient ni journal, ni données, ni réglages personnels.
+      - name: Vérifier qu'aucun fichier personnel n'est dans la copie
+        shell: pwsh
+        run: |
+          $interdits = '*.log', 'reglages_perso.yaml', 'commandes.yaml', 'commandes_dragon.yaml', 'vocabulaire*.yaml', 'listes.yaml'
+          $trouves = @(Get-ChildItem config, vocea, macros, outils -Recurse -Include $interdits)
+          $trouves += Get-ChildItem . -Directory | Where-Object { $_.Name -in 'data', 'logs', 'dragon', 'models' }
+          if ($trouves) { $trouves | ForEach-Object { Write-Host "::error::Ne doit pas être livré : $($_.FullName)" }; exit 1 }
+          Write-Host 'OK : rien de personnel.'
+
+      # Installation pour de vrai, sans fenêtre (Python, modules, modèle Vosk ; pas de GPU ici),
+      # puis vérification que Vocea et ses modules se chargent, puis désinstallation.
+      - name: Essayer l'installateur
+        shell: pwsh
+        run: |
+          $setup = "build/installateur/Vocea-$env:VERSION-setup.exe"
+          Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$PWD\build\setup.log" -Wait
+          $app = "$env:LOCALAPPDATA\Programs\Vocea"
+          Get-Content "$app\logs\installation.log" -ErrorAction SilentlyContinue | Select-Object -Last 30
+          if (-not (Test-Path "$app\.venv\Scripts\pythonw.exe")) { Get-Content "$PWD\build\setup.log"; Write-Host "::error::.venv absent : l'installation de l'environnement a échoué."; exit 1 }
+          if (-not (Test-Path "$app\models\vosk-model-small-fr-0.22")) { Write-Host "::error::Modèle Vosk absent."; exit 1 }
+          Push-Location $app
+          & "$app\.venv\Scripts\python.exe" -c "import vocea, faster_whisper, vosk, sounddevice, pystray, comtypes; print('Vocea', vocea.__version__, 'OK')"
+          if ($LASTEXITCODE -ne 0) { Write-Host "::error::Vocea ne se charge pas."; exit 1 }
+          Pop-Location
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Vocea.lnk")) { Write-Host "::error::Raccourci du menu Démarrer absent."; exit 1 }
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
+          # Le désinstallateur se relance depuis un dossier temporaire : attendre qu'il ait fini.
+          for ($i = 0; $i -lt 60 -and (Test-Path "$app\.venv"); $i++) { Start-Sleep 2 }
+          if (Test-Path "$app\.venv") { Write-Host "::error::La désinstallation a laissé .venv."; exit 1 }
+          Write-Host 'OK : installation et désinstallation.'
+
+      - name: Garder l'installateur (onglet Actions)
+        if: github.event_name != 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vocea-${{ env.VERSION }}-setup
+          path: build/installateur/Vocea-${{ env.VERSION }}-setup.exe
+          retention-days: 7
+
+      # Le brouillon liste les pull requests fusionnées depuis la version précédente.
+      - name: Préparer le brouillon de release
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          gh release create "v$env:VERSION" "build/installateur/Vocea-$env:VERSION-setup.exe" `
+            --draft `
+            --target "${{ github.sha }}" `
+            --title "Vocea $env:VERSION" `
+            --generate-notes
