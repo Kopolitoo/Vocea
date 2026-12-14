@@ -55,11 +55,14 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
   doit dépendre ni des fichiers personnels, ni des modèles, ni du GPU.
 - Lancer pour essayer : `lancer_console.bat` (journal visible). Une seule instance à la fois :
   arrêter Vocea avant de relancer.
-- Après une mise à jour de `main` dans `D:\TRAVAIL\VOCEA`, **relancer Vocea soi-même** (le
-  faire lui-même au regard ou à la voix lui coûte beaucoup) : arrêter les deux processus
-  `pythonw.exe -m vocea` (le lanceur du `.venv` et son enfant), puis lancer
-  `.venv\Scripts\pythonw.exe -m vocea` depuis `D:\TRAVAIL\VOCEA` (comme `lancer.bat`) et
-  vérifier « Prêt (actif) » dans `logs/vocea.log`.
+- **Au quotidien, il utilise le Vocea installé par l'installateur** (`%LOCALAPPDATA%\Programs\Vocea`,
+  comme les autres utilisateurs), avec ses fichiers personnels dedans. `D:\TRAVAIL\VOCEA` est
+  le dossier du code. Une nouvelle version lui arrive par l'installateur, pas par `main`.
+- Pour essayer une modification depuis `D:\TRAVAIL\VOCEA`, **arrêter puis relancer Vocea
+  soi-même** (le faire lui-même au regard ou à la voix lui coûte beaucoup) : arrêter les deux
+  processus `pythonw.exe -m vocea` (le lanceur du `.venv` et son enfant), lancer le Vocea voulu
+  (`.venv\Scripts\pythonw.exe -m vocea` depuis son dossier) et vérifier « Prêt (actif) » dans
+  son `logs/vocea.log`. Toujours finir en relançant le Vocea installé.
 - Toujours dire ce qui n'a pas été testé, ne jamais promettre un comportement non vérifié.
 - Feuille de route : en bas de `README.md`. Une étape par commit (ou par branche).
 

@@ -553,6 +553,9 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
 7. Fenêtre lancée en administrateur au premier plan : ~~les clics passent par l'assistant
    d'accessibilité~~ Fait. Reste : les raccourcis et la dictée dans cette fenêtre.
 8. Manuel d'utilisation avec captures d'écran, voire courtes vidéos.
+9. Choisir où sont les fichiers du profil (commandes, vocabulaire, réglages, macros, voix),
+   séparés du programme : aujourd'hui ils sont dans le dossier de Vocea. Y penser à
+   l'installation (reprendre un profil existant) et pour les sauvegardes.
 
 ## Contribuer
 
