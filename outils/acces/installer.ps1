@@ -11,6 +11,13 @@
 # déjà de ces sources et obéit déjà à ce dossier (pas de question du contrôle de compte).
 param([switch]$SiBesoin)
 $ErrorActionPreference = "Stop"
+# Lancé depuis PowerShell 7, Windows PowerShell hérite de son PSModulePath et charge alors des
+# modules de PowerShell 7 qui ne marchent pas ici (lecteur Cert: absent…) : chemins d'origine.
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+    $env:PSModulePath = @("$env:USERPROFILE\Documents\WindowsPowerShell\Modules", "$env:ProgramFiles\WindowsPowerShell\Modules",
+        "$env:WINDIR\system32\WindowsPowerShell\v1.0\Modules") -join ';'
+    Import-Module Microsoft.PowerShell.Security -Force -ErrorAction SilentlyContinue
+}
 $here = $PSScriptRoot
 $vocea = (Resolve-Path "$here\..\..").Path.TrimEnd("\")       # dossier de Vocea (seul appelant accepté)
 if ($SiBesoin) {
