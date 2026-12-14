@@ -66,6 +66,7 @@ l'installateur (`installation/`) et prépare une release en brouillon, à relire
 | Fichier | Rôle |
 |---|---|
 | `lancer.bat` | Lance Vocea sans fenêtre (icône à droite de la barre des tâches) |
+| `Vocea.exe` | Même chose (installé par l'installateur, `outils/lanceur`) : Windows l'affiche sous le nom « Vocea » |
 | `lancer_console.bat` | Lance Vocea avec le journal affiché (pour régler, diagnostiquer) |
 | `lister_micros.bat` | Liste les micros pour choisir celui de `reglages.yaml` |
 | `installer.ps1` | Réinstalle l'environnement si besoin |

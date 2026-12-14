@@ -16,6 +16,7 @@ on:
     paths:
       - "installation/**"
       - "installer.ps1"
+      - "outils/lanceur/**"
       - "requirements.txt"
       - ".github/workflows/installateur.yml"
   push:
@@ -23,6 +24,7 @@ on:
     paths:
       - "installation/**"
       - "installer.ps1"
+      - "outils/lanceur/**"
       - "requirements.txt"
       - ".github/workflows/installateur.yml"
   workflow_dispatch:
@@ -105,6 +107,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::Vocea ne se charge pas."; exit 1 }
           Pop-Location
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Vocea.lnk")) { Write-Host "::error::Raccourci du menu Démarrer absent."; exit 1 }
+          # Le lanceur : son nom pour Windows, puis il doit démarrer le Python de Vocea.
+          $description = (Get-Item "$app\Vocea.exe").VersionInfo.FileDescription
+          if ($description -ne 'Vocea') { Write-Host "::error::Vocea.exe s'appelle « $description » pour Windows."; exit 1 }
+          Start-Process "$app\Vocea.exe"
+          Start-Sleep 3
+          $processus = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$app\*" -and $_.Name -like 'python*' })
+          if (-not $processus) { Write-Host "::error::Vocea.exe n'a pas démarré Python."; exit 1 }
+          $processus | ForEach-Object { Write-Host "Lancé : $($_.ExecutablePath) $($_.CommandLine)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep 2
           Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES' -Wait
           # Le désinstallateur se relance depuis un dossier temporaire : attendre qu'il ait fini.
           for ($i = 0; $i -lt 60 -and (Test-Path "$app\.venv"); $i++) { Start-Sleep 2 }

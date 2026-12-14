@@ -44,3 +44,6 @@ requirements-ci.txt
 # Installateur : uv téléchargé et installateur fabriqué par installation/fabriquer.ps1
 outils/uv/
 build/
+
+# Lanceur compilé par outils/lanceur/compiler.ps1
+/Vocea.exe
