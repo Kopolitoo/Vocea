@@ -24,11 +24,21 @@ try {
 
     Write-Host "Vocea : installation de Python 3.12 et des modules (plusieurs minutes, environ 2 Go à télécharger)..."
     $env:UV_PYTHON_INSTALL_DIR = "$PSScriptRoot\.python"
-    & $uv python install 3.12
-    if ($LASTEXITCODE -ne 0) { throw "Python 3.12 n'a pas pu être installé." }
-    if (-not (Test-Path .venv\Scripts\python.exe)) {
-        & $uv venv .venv --python 3.12
+    # Mise à jour : si le Python de .venv marche déjà, on le garde. Réinstaller Python
+    # recréerait le lien « cpython-3.12-… » de .python, ce que Windows 11 refuse quand le
+    # lien existe déjà (« point de montage non approuvé », erreur 448).
+    $pythonOk = $false
+    if (Test-Path .venv\Scripts\python.exe) {
+        & .venv\Scripts\python.exe -c "import sys" 2>$null
+        $pythonOk = ($LASTEXITCODE -eq 0)
+    }
+    if (-not $pythonOk) {
+        & $uv python install 3.12
+        if ($LASTEXITCODE -ne 0) { throw "Python 3.12 n'a pas pu être installé." }
+        & $uv venv .venv --python 3.12 --clear
         if ($LASTEXITCODE -ne 0) { throw "L'environnement .venv n'a pas pu être créé." }
+    } else {
+        Write-Host "Python 3.12 déjà installé : gardé."
     }
     & $uv pip install --python .venv\Scripts\python.exe -r requirements.txt
     if ($LASTEXITCODE -ne 0) { throw "Les modules de requirements.txt n'ont pas pu être installés." }
