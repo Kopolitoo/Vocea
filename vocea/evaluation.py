@@ -120,7 +120,7 @@ def read_wav(p: Path) -> np.ndarray:
 
 def evaluate(session: Path, config_keys: list[str], log=print) -> dict:
     cfg = Config()
-    tp = TextProcessor(cfg.settings, cfg.vocab_words, cfg.vocab_replacements)
+    tp = TextProcessor(cfg.settings, cfg.case_words, cfg.vocab_replacements)
     cands = cfg.all_command_phrases() | set(cfg.system_phrases())
     items = [json.loads(l) for l in (session / "session.jsonl").read_text(encoding="utf-8").splitlines() if l]
     audios = [read_wav(session / it["fichier"]) for it in items]

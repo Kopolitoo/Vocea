@@ -13,6 +13,9 @@
 //  - ne lit ni ne tape aucun texte ; journal : %LOCALAPPDATA%\Vocea\acces.log (noms de boutons).
 //
 // Usage : VoceaAcces.exe clic "<nom du bouton>"
+//         VoceaAcces.exe souris <clic|clic_droit|double_clic>   (à la position du curseur : quand un
+//         programme administrateur est au premier plan, Windows bloque les clics de Vocea, même
+//         ailleurs à l'écran ; « pam » passe alors par ici)
 // Code de sortie : 0 cliqué, 2 bouton introuvable, 3 fenêtre non autorisée,
 //                  4 demande refusée (ne vient pas de Vocea), 5 erreur, 6 mauvais usage.
 // Compilé par compiler.ps1 (compilateur C# de Windows, C# 5 : pas de syntaxe récente).
@@ -135,7 +138,7 @@ static class VoceaAcces
     {
         try
         {
-            if (args.Length != 2 || args[0] != "clic") { Write("usage incorrect"); return 6; }
+            if (args.Length != 2 || (args[0] != "clic" && args[0] != "souris")) { Write("usage incorrect"); return 6; }
             string parent;
             if (!CallerIsVocea(out parent)) { Write("refusé : demande venant de « " + parent + " »"); return 4; }
 
@@ -148,6 +151,22 @@ static class VoceaAcces
             bool security = Array.IndexOf(Allowed, exe) >= 0 || (exe == "" && cls.ToString() == SecurityDialogClass);
             bool admin = !security && exe != "logonui.exe" && exe != "" && IsElevated(pid);
             if (!security && !admin) { Write("refusé : fenêtre de « " + exe + " » (" + cls + ")"); return 3; }
+
+            if (args[0] == "souris")
+            {
+                // le clic tombe où est le curseur (Prunel ou la souris l'y a mis)
+                uint down = 0x02, up = 0x04; int n = 1;                 // gauche
+                if (args[1] == "clic_droit") { down = 0x08; up = 0x10; }
+                else if (args[1] == "double_clic") n = 2;
+                else if (args[1] != "clic") { Write("souris : action inconnue " + args[1]); return 6; }
+                for (int i = 0; i < n; i++)
+                {
+                    mouse_event(down, 0, 0, 0, UIntPtr.Zero); mouse_event(up, 0, 0, 0, UIntPtr.Zero);
+                    if (i + 1 < n) System.Threading.Thread.Sleep(60);
+                }
+                Write("souris : " + args[1] + " (premier plan : « " + exe + " »" + (admin ? ", administrateur" : "") + ")");
+                return 0;
+            }
 
             string want = Norm(args[1]);
             AutomationElement root = AutomationElement.FromHandle(hwnd);

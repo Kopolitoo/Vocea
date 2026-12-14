@@ -461,6 +461,42 @@ def window_aumid(hwnd: int) -> str:
     return next((a for a in found if a), "")
 
 
+advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+advapi32.OpenProcessToken.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
+advapi32.GetTokenInformation.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                         ctypes.POINTER(wintypes.DWORD))
+
+
+def process_elevated(pid: int) -> bool:
+    """Programme lancé en administrateur ? Windows bloque alors les clics et la frappe de Vocea
+    tant que sa fenêtre est au premier plan. Jeton illisible : on le suppose élevé."""
+    if not pid or pid == os.getpid():
+        return False
+    h = kernel32.OpenProcess(0x1000, False, pid)        # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False                                    # processus système, protégé ou disparu
+    try:
+        token = wintypes.HANDLE()
+        if not advapi32.OpenProcessToken(h, 0x0008, ctypes.byref(token)):   # TOKEN_QUERY
+            return True
+        try:
+            val, ret = wintypes.DWORD(), wintypes.DWORD()
+            ok = advapi32.GetTokenInformation(token, 20, ctypes.byref(val), 4, ctypes.byref(ret))  # TokenElevation
+            return bool(ok and val.value)
+        finally:
+            kernel32.CloseHandle(token)
+    finally:
+        kernel32.CloseHandle(h)
+
+
+def foreground_elevated() -> bool:
+    try:
+        return process_elevated(window_pid(foreground_window()))
+    except Exception:
+        return False
+
+
 def allow_foreground_any() -> None:
     """Autorise le programme qu'on va lancer à se mettre lui-même au premier plan."""
     user32.AllowSetForegroundWindow(0xFFFFFFFF)  # ASFW_ANY

@@ -93,14 +93,7 @@ def bind_letter_jump(tree: ttk.Treeview, label=None) -> None:
 def _bring_to_front(top) -> None:
     """Restaure la fenêtre si elle est réduite et la passe au premier plan, même si une autre
     application est active (Windows refuse sinon : « focus stealing »)."""
-    import threading
-    from . import winapi
-    try:
-        top.update_idletasks()
-        hwnd = int(top.wm_frame(), 16)
-    except (tk.TclError, ValueError):
-        return
-    threading.Thread(target=winapi.activate, args=(hwnd,), daemon=True).start()
+    ui.bring_to_front(top)
 
 
 def _text_colors(listbox: bool = False) -> dict:
@@ -380,8 +373,8 @@ class CommandsTab(_ListPane):
         arow = ttk.Frame(f)
         arow.grid(row=7, column=0, sticky="we", pady=(2, 10))
         arow.columnconfigure(0, weight=1)
-        # 6 lignes visibles, et un ascenseur (large, clic au regard) pour voir les suivantes
-        self.t_alias = tk.Text(arow, height=6, wrap="word", **_text_colors())
+        # 9 lignes visibles, et un ascenseur (large, clic au regard) pour voir les suivantes
+        self.t_alias = tk.Text(arow, height=9, wrap="word", **_text_colors())
         self.t_alias.grid(row=0, column=0, sticky="we")
         self.t_alias.bind("<KeyRelease>", self.mark)
         sb_alias = ttk.Scrollbar(arow, orient="vertical", command=self.t_alias.yview)
@@ -421,6 +414,8 @@ class CommandsTab(_ListPane):
         ttk.Button(btns, text="Enregistrer", style="Accent.TButton", command=self.save).pack(side="left")
         ttk.Button(btns, text="Annuler les modifications", command=lambda: self.load(self.current)).pack(
             side="left", padx=8)
+        self.btn_dup = ttk.Button(btns, text="Dupliquer", command=self.duplicate)
+        self.btn_dup.pack(side="left")
         self.btn_toggle = ttk.Button(btns, text="Réactiver", command=self._toggle)
         self.btn_delete = ttk.Button(btns, text="Supprimer", command=self.delete)
         self.btn_delete.pack(side="right")
@@ -542,6 +537,7 @@ class CommandsTab(_ListPane):
             self.btn_toggle.pack(side="right", padx=8)
         self.btn_delete.configure(state="normal" if cmd is not None and cmd.source in ("vous", "dragon")
                                   else "disabled")
+        self.btn_dup.configure(state="normal" if cmd is not None and not builtin else "disabled")
         self._fill_steps(0)
         if builtin:
             self.lb.configure(state="disabled")
@@ -862,6 +858,27 @@ class CommandsTab(_ListPane):
         self._select_obj(saved)
         self.load(saved)
         return True
+
+    def duplicate(self) -> None:
+        """Nouvelle commande qui reprend les actions (et l'application) de celle affichée :
+        il ne reste qu'à changer la phrase. L'original n'est pas modifié."""
+        if self.current is None or self._builtin:
+            return
+        phrase = " ".join(self.v_phrase.get().split())
+        app, steps = self.v_app.get(), [list(st) for st in self.steps]
+        self.tree.selection_remove(*self.tree.selection())
+        self.load(None)
+        self.title.set(f"Copie de « {phrase} »")
+        self.note.set("Changez la phrase à dire (dictez-la : elle est sélectionnée), puis « Enregistrer ». "
+                      "La commande d'origine n'est pas modifiée.")
+        self.v_phrase.set(f"{phrase} copie")
+        self.v_app.set(app)
+        self.steps = steps
+        self._fill_steps(0)
+        self.dirty = True
+        self.e_phrase.focus_set()
+        self.e_phrase.select_range(0, "end")
+        self.e_phrase.icursor("end")
 
     def _select_obj(self, obj) -> None:
         for iid, o in self.by_iid.items():

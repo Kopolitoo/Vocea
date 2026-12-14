@@ -175,6 +175,8 @@ def test_ouvrir_par_initiales():
     assert a.find("vs code")["nom"] == "Visual Studio Code"
     assert a.find("vsc")["nom"] == "Visual Studio Code"
     assert a.find("keepass")["nom"] == "KeePassXC"
+    assert a.find("keepass xa")["nom"] == "KeePassXC"     # « Ouvrir KeePass XA. » (Whisper)
+    assert a.find("keepass x c")["nom"] == "KeePassXC"
 
 
 # ---------------------------------------------------------------- plusieurs éléments de même nom

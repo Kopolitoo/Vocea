@@ -373,7 +373,9 @@ class AppIndex:
             if q in (k, k2) or q in sigles:
                 score = 100.0
             else:
-                score = max(fuzz.ratio(q, k), fuzz.ratio(q, k2), fuzz.ratio(phonetic(q), phonetic(k2)) * 0.98)
+                score = max(fuzz.ratio(q, k), fuzz.ratio(q, k2), fuzz.ratio(phonetic(q), phonetic(k2)) * 0.98,
+                            # sans espaces : « keepass xa » (Whisper) -> keepassxc
+                            fuzz.ratio(q.replace(" ", ""), k2.replace(" ", "")))
                 # « ouvre visual » -> Visual Studio Code ; « ouvre chrome » -> Google Chrome
                 if k2.startswith(q + " ") or (q in toks and len(toks) <= 2):
                     score = max(score, 92.0)

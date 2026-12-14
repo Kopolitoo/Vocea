@@ -15,7 +15,7 @@ log = logging.getLogger(__name__)
 
 HELPER = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Vocea" / "VoceaAcces.exe"
 RESULTS = {0: "cliqué", 2: "bouton introuvable", 3: "fenêtre non autorisée pour l'assistant",
-           4: "demande refusée par l'assistant", 5: "erreur de l'assistant", 6: "usage incorrect"}
+           4: "demande refusée par l'assistant", 5: "erreur de l'assistant", 6: "usage incorrect (assistant à réinstaller ?)"}
 
 
 class _SEI(ctypes.Structure):
@@ -30,13 +30,30 @@ def available() -> bool:
     return HELPER.exists()
 
 
+MOUSE = {"clic": "clic", "clic_gauche": "clic", "click": "clic", "left": "clic",
+         "double_clic": "double_clic", "double": "double_clic", "double_click": "double_clic",
+         "clic_droit": "clic_droit", "right": "clic_droit", "right_click": "clic_droit"}
+
+
 def click(name: str, timeout_ms: int = 8000) -> tuple[bool, str]:
     """Demande à l'assistant de cliquer le bouton `name` de la fenêtre active (sécurité ou administrateur)."""
+    return _run(f'clic "{name.replace(chr(34), "")}"', timeout_ms)
+
+
+def mouse(kind: str, timeout_ms: int = 4000) -> tuple[bool, str]:
+    """Clic à la position du curseur fait par l'assistant (fenêtre administrateur au premier plan).
+    `kind` : une action souris de Vocea ; seuls clic, double clic et clic droit sont pris en charge."""
+    action = MOUSE.get(str(kind).lower().replace(" ", "_"))
+    if action is None:
+        return False, f"action souris « {kind} » non prise en charge par l'assistant"
+    return _run(f"souris {action}", timeout_ms)
+
+
+def _run(params: str, timeout_ms: int) -> tuple[bool, str]:
     if not available():
         return False, "assistant d'accessibilité non installé"
-    arg = '"' + name.replace('"', "") + '"'
     sei = _SEI(cbSize=ctypes.sizeof(_SEI), fMask=0x40 | 0x8000,   # NOCLOSEPROCESS | NO_CONSOLE
-               lpVerb="open", lpFile=str(HELPER), lpParameters=f"clic {arg}", nShow=0)
+               lpVerb="open", lpFile=str(HELPER), lpParameters=params, nShow=0)
     if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)) or not sei.hProcess:
         return False, f"assistant non lancé (erreur {ctypes.get_last_error() or ctypes.GetLastError()})"
     k32 = ctypes.windll.kernel32

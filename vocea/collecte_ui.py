@@ -39,6 +39,7 @@ def _center(top) -> None:
     top.geometry(f"+{(top.winfo_screenwidth() - w) // 2}+{(top.winfo_screenheight() - h) // 3}")
     top.lift()
     top.focus_force()
+    ui.bring_to_front(top)          # ouverte à la voix : Vocea n'est pas au premier plan
 
 
 def _play(audio) -> None:

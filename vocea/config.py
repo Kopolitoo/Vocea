@@ -307,6 +307,12 @@ class Config:
             len(glob_cmds), len(app_cmds), len(self.vocab_words), len(repl),
         )
 
+    @property
+    def case_words(self) -> list[str]:
+        """Mots dont la casse est imposée à l'écrit (« Vocea », « GitHub », « NASA ») :
+        tous les mots du vocabulaire, prioritaires compris."""
+        return list(dict.fromkeys(self.vocab_priority + self.vocab_words))
+
     # -- accès pratiques -----------------------------------------------
     def section(self, name: str) -> dict:
         return self.settings.get(name) or {}

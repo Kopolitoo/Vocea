@@ -45,7 +45,8 @@ vidéo pour le modèle `large-v3`) et un micro.
 | `installer.ps1` | Réinstalle l'environnement si besoin |
 
 Démarrage en ~6 s (chargement du modèle sur la carte graphique), puis un bip :
-Vocea écoute.
+Vocea écoute. Pour qu'il démarre **au repos** (rien n'est écrit avant « au travail ») :
+menu de l'icône → Réglages rapides → **Démarrer au repos** (réglage `demarrage: etat`).
 
 ## L'icône
 
@@ -101,6 +102,9 @@ Vocea écoute.
   `{coma: virgule, dot: point, point ligne: point à la ligne}`. Pour une commande (« toc » pour
   « pam »), utilisez un alias dans l'éditeur de commandes. Pour choisir des mots bien reconnus
   avec votre voix : « enregistrer des phrases » → *Mots à essayer*.
+- **« activer toutes majuscules attention danger »** → ATTENTION DANGER ;
+  **« activer toutes minuscules … »** → tout en minuscules (aussi « activez », « toute
+  majuscule », « tout en majuscules » après le verbe). Seulement en début de phrase.
 - Code : **« camel nom utilisateur »** → `nomUtilisateur`, **« snake »** → `get_user_id`,
   **« pascal »**, **« constante »** → `MAX_RETRY`, **« kebab »**, **« collé »**.
 
@@ -145,6 +149,10 @@ Vocea écoute.
   le bureau sécurisé (écran assombri), aucun logiciel ne peut cliquer. Ses boutons restent
   illisibles même pour l'assistant : « cliquer non » appuie sur Échap, « cliquer oui » sur
   Maj+Tab puis Entrée (le focus est sur « Non » par défaut).
+  **Clics à la souris** (« pam », clic droit, double clic) : tant qu'un programme lancé en
+  administrateur est au premier plan (PowerShell administrateur, moniteur de ressources…),
+  Windows jette tous les clics de Vocea, même ailleurs à l'écran. Vocea fait alors faire le
+  clic par l'assistant, à la position du curseur.
 - **Épeler** avec l'alphabet : alpha, bravo, charlie, delta, écho, François, golgoth, haricot,
   india, juliette, kilo, lima, mike, Noël, oscar, papa, Québec, Roméo, sierra, tango, uniforme,
   victor, wagon, xylophone, youpi, zoulou. « tape alpha » → a, « tape maj bravo » → B
@@ -243,6 +251,8 @@ sans tenir compte des accents ni des majuscules.
   suite d'actions (texte, touches avec bouton **Capturer…**, souris, pause, macro, programme,
   autre commande, action de Vocea). Une commande Dragon modifiée devient la vôtre ;
   « Désactiver » (vos commandes comme celles de Dragon) la fait ignorer sans la supprimer.
+  **Dupliquer** crée une nouvelle commande avec les mêmes actions : il reste à changer la
+  phrase (sélectionnée, prête à être dictée) puis « Enregistrer ».
 - **Secrets** (mots de passe, numéro de carte…) : action « Secret ». Seul son nom est dans
   la commande ; la valeur, saisie dans un champ masqué, va dans le **coffre de Windows**
   (Gestionnaire d'identification, chiffré avec votre session, propre à ce PC). À la commande,
@@ -251,10 +261,11 @@ sans tenir compte des accents ni des majuscules.
   la vignette ni les fichiers. Refusé pendant l'enregistrement d'une macro. Pendant que
   Windows Hello attend, Vocea reste à l'écoute (« cliquer OK », « cliquer annuler ») ; la suite
   de la commande (ex. Entrée) part une fois le secret tapé.
-- **Autres façons de dire une commande** : une par ligne, 6 lignes visibles et un ascenseur
+- **Autres façons de dire une commande** : une par ligne, 9 lignes visibles et un ascenseur
   pour les suivantes ; bouton **Apprendre en la prononçant…**.
 - **Vocabulaire** : mot tel qu'il s'écrit, formes mal entendues à corriger,
-  case « prioritaire », bouton **Apprendre en le prononçant…**.
+  case « prioritaire », bouton **Apprendre en le prononçant…**. La casse du mot est imposée
+  partout : écrit « Vocea », « NASA » ou « useState », il sort toujours ainsi.
 - L'éditeur réécrit `commandes.yaml` et `vocabulaire.yaml` (les commentaires
   d'exemple sont remplacés par un mode d'emploi en tête de fichier).
 
@@ -464,7 +475,9 @@ Micro → Silero VAD (fin de phrase après 450 ms de silence)
 ## Limites connues (version 0.1)
 
 - Vocea ne peut pas taper dans une fenêtre lancée en administrateur (sécurité
-  Windows) sauf s'il est lui-même lancé en administrateur.
+  Windows) sauf s'il est lui-même lancé en administrateur. Tant qu'une telle fenêtre est au
+  premier plan, ses raccourcis (« réduis la fenêtre »…) restent bloqués ; les clics passent par
+  l'assistant d'accessibilité s'il est installé.
 - Après un clic au milieu d'un texte existant, Vocea ne connaît pas le texte
   autour : la première phrase garde la majuscule de Whisper.
 
@@ -503,6 +516,17 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
    - Vosk : reconnaître les commandes aux mots inconnus par leurs formes entendues.
    - Entraînement LoRA de Whisper large-v3 quand il y aura 1 à 2 h de votre voix,
      adopté seulement s'il ne dégrade pas la lecture guidée (retour arrière par `modele:`).
+   - Moins de mots inventés par Whisper (mots absents du dictionnaire) : les repérer dans
+     le journal, puis les signaler ou les corriger par le vocabulaire.
+   - « annuler » et « pam » parfois à répéter 2 ou 3 fois en début de séance : à mesurer
+     dans le journal (Vosk, sons appris) avant de changer les seuils.
+5. Ignorer ce qui est dit à l'enceinte Alexa : une phrase qui commence par « Alexa » n'est
+   ni écrite ni prise pour une commande (et la suite, tant que l'enceinte répond).
+6. Dates : « 04 01 2027 » dicté en chiffres → 04/01/2027 ; « lundi 4 janvier 2027 » reste
+   en toutes lettres (le nombre en chiffres).
+7. Fenêtre lancée en administrateur au premier plan : ~~les clics passent par l'assistant
+   d'accessibilité~~ Fait. Reste : les raccourcis et la dictée dans cette fenêtre.
+8. Manuel d'utilisation avec captures d'écran, voire courtes vidéos.
 
 ## Contribuer
 

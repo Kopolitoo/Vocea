@@ -230,7 +230,14 @@ class Tray:
             except Exception:
                 log.exception("Diagnostic")
 
+        def asleep_at_start(_=None):
+            return str(e.cfg.section("demarrage").get("etat", "actif")) == "repos"
+
         return pystray.Menu(
+            M("Démarrer au repos (dire « au travail » pour dicter)",
+              lambda: apply_setting("demarrage", "etat", "actif" if asleep_at_start() else "repos"),
+              checked=asleep_at_start),
+            pystray.Menu.SEPARATOR,
             M("Enregistrer ma voix pour diagnostic", toggle_diag, checked=diag_on),
             M("Ouvrir les enregistrements", lambda: _open(_diag_dir())),
             pystray.Menu.SEPARATOR,
