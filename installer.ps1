@@ -38,7 +38,10 @@ try {
         Write-Host "Vocea : téléchargement du modèle Vosk (environ 40 Mo)..."
         New-Item -ItemType Directory -Force models | Out-Null
         Invoke-WebRequest https://alphacephei.com/vosk/models/vosk-model-small-fr-0.22.zip -OutFile models\vosk.zip -UseBasicParsing
-        Expand-Archive models\vosk.zip -DestinationPath models -Force
+        # .NET plutôt qu'Expand-Archive : lancé depuis PowerShell 7, Windows PowerShell peut
+        # charger le module Archive de PowerShell 7 et Expand-Archive échoue alors.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory("$PSScriptRoot\models\vosk.zip", "$PSScriptRoot\models")
         Remove-Item models\vosk.zip
     }
     # Le modèle Whisper est téléchargé automatiquement au premier lancement.
