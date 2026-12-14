@@ -17,6 +17,7 @@ on:
       - "installation/**"
       - "installer.ps1"
       - "outils/lanceur/**"
+      - "outils/acces/**"
       - "requirements.txt"
       - ".github/workflows/installateur.yml"
   push:
@@ -25,6 +26,7 @@ on:
       - "installation/**"
       - "installer.ps1"
       - "outils/lanceur/**"
+      - "outils/acces/**"
       - "requirements.txt"
       - ".github/workflows/installateur.yml"
   workflow_dispatch:
@@ -106,11 +108,19 @@ jobs:
           & "$app\.venv\Scripts\python.exe" -c "import vocea, faster_whisper, vosk, sounddevice, pystray, comtypes; print('Vocea', vocea.__version__, 'OK')"
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::Vocea ne se charge pas."; exit 1 }
           Pop-Location
+          # L'assistant d'accessibilité (case cochée par défaut) : installé, et obéissant à ce dossier.
+          Get-Content "$app\logs\assistant.log" -ErrorAction SilentlyContinue
+          Select-String -Path "$PWD\build\setup.log" -Pattern 'acces|Exec|powershell|Tâche|task' | Select-Object -Last 20
+          if (-not (Test-Path "$env:ProgramFiles\Vocea\VoceaAcces.exe")) { Write-Host "::error::Assistant d'accessibilité absent."; exit 1 }
+          Get-Content "$env:ProgramFiles\Vocea\autorise.txt"
+          if ((Get-Content "$env:ProgramFiles\Vocea\autorise.txt" -Raw).Trim() -ne $app) { Write-Host "::error::L'assistant n'obéit pas à $app."; exit 1 }
+          $assistantAvant = (Get-Item "$env:ProgramFiles\Vocea\VoceaAcces.exe").LastWriteTime
           # Mise à jour : la même version installée par-dessus doit réussir aussi.
           Remove-Item "$app\logs\installation.log"
           Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$PWD\build\setup2.log" -Wait
           Get-Content "$app\logs\installation.log" | Select-Object -Last 15
           if (-not (Select-String -Path "$app\logs\installation.log" -Pattern 'Installation terminée' -Quiet)) { Write-Host "::error::La mise à jour par-dessus a échoué."; exit 1 }
+          if ((Get-Item "$env:ProgramFiles\Vocea\VoceaAcces.exe").LastWriteTime -ne $assistantAvant) { Write-Host "::error::L'assistant a été réinstallé alors qu'il était à jour."; exit 1 }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Vocea.lnk")) { Write-Host "::error::Raccourci du menu Démarrer absent."; exit 1 }
           # Le lanceur : son nom pour Windows, puis il doit démarrer le Python de Vocea.
           $description = (Get-Item "$app\Vocea.exe").VersionInfo.FileDescription
@@ -125,6 +135,7 @@ jobs:
           # Le désinstallateur se relance depuis un dossier temporaire : attendre qu'il ait fini.
           for ($i = 0; $i -lt 60 -and (Test-Path "$app\.venv"); $i++) { Start-Sleep 2 }
           if (Test-Path "$app\.venv") { Write-Host "::error::La désinstallation a laissé .venv."; exit 1 }
+          if (Test-Path "$env:ProgramFiles\Vocea\VoceaAcces.exe") { Write-Host "::error::La désinstallation a laissé l'assistant."; exit 1 }
           Write-Host 'OK : installation et désinstallation.'
 
       - name: Garder l'installateur (onglet Actions)
