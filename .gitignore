@@ -40,3 +40,7 @@ outils/acces/build/
 
 # fichier temporaire de la vérification GitHub
 requirements-ci.txt
+
+# Installateur : uv téléchargé et installateur fabriqué par installation/fabriquer.ps1
+outils/uv/
+build/

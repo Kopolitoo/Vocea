@@ -38,6 +38,9 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
 - `evaluation.py` : analyse des lectures guidées (taux d'erreur).
 - `collecte.py`, `collecte_ui.py` : exemples de sa voix (son + bon texte) dans `data/collecte/` :
   corrections après « efface ça », « mal compris », « enregistrer des phrases » (étape 4).
+- `installation/` : installateur Inno Setup (`Vocea.iss`, `fabriquer.ps1`), fabriqué sur GitHub
+  par `.github/workflows/installateur.yml` (brouillon de release lancé à la main). Il copie le
+  code dans `%LOCALAPPDATA%\Programs\Vocea` puis lance `installer.ps1 -SansPause`.
 - `sons_appris.py`, `sons_ui.py` : sons appris par cœur (mot court, bip, claquement) comparés
   par DTW à ses prises dans `data/sons/`, avant Vosk ; fenêtre « Apprendre un son ».
 

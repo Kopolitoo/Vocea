@@ -24,8 +24,30 @@ même cas, **dont la voix change au fil du temps**. D'où ses principes :
 
 ## Installation
 
-Il faut Windows 10 ou 11, une carte graphique NVIDIA (environ 4 Go de mémoire
-vidéo pour le modèle `large-v3`) et un micro.
+Il faut Windows 10 ou 11 (64 bits), une carte graphique NVIDIA (environ 4 Go de mémoire
+vidéo pour le modèle `large-v3`), un micro et une connexion Internet pendant l'installation
+(environ 6 Go de place sur le disque).
+
+**Avec l'installateur (le plus simple)**
+
+1. Télécharger `Vocea-…-setup.exe` sur la [page des versions](https://github.com/Kopolitoo/Vocea/releases/latest)
+   (ou depuis [kopol.xyz](https://kopol.xyz)) et le lancer. Pas besoin d'être administrateur :
+   Vocea s'installe dans `%LOCALAPPDATA%\Programs\Vocea`.
+2. Une seule page : raccourci sur le bureau (coché), démarrage avec Windows (décoché).
+   Cliquer *Installer*. Une fenêtre noire montre ensuite le téléchargement de Python et
+   des modules (plusieurs minutes, environ 2 Go).
+3. Au premier lancement, le modèle Whisper est téléchargé (quelques minutes, icône bleue),
+   puis Vocea écoute.
+4. Si le micro voulu n'est pas celui de Windows par défaut : menu Démarrer → *Vocea - outils*
+   → *Lister les micros*, puis l'indiquer dans `config/reglages_perso.yaml` (section `micro`,
+   voir « Configuration »).
+
+En cas d'échec du téléchargement : menu Démarrer → *Vocea - outils* → *Réparer l'installation
+de Vocea* (le détail est dans `logs\installation.log`). Une mise à jour s'installe par-dessus
+la précédente. La désinstallation (*Paramètres > Applications*) retire le programme, Python et
+les modèles, mais garde vos fichiers personnels (commandes, vocabulaire, réglages, voix).
+
+**À la main (depuis le code)**
 
 1. Copier le dossier de Vocea sur le PC.
 2. Lancer `installer.ps1` (clic droit → *Exécuter avec PowerShell*). Le script
@@ -34,6 +56,10 @@ vidéo pour le modèle `large-v3`) et un micro.
    téléchargé automatiquement (quelques minutes), puis Vocea écoute.
 4. Choisir le micro avec `lister_micros.bat`, puis l'indiquer dans
    `config/reglages_perso.yaml` (section `micro`, voir « Configuration »).
+
+**Publier une version** : mettre le numéro dans `vocea/__init__.py`, puis sur GitHub,
+onglet *Actions* → *Installateur* → *Run workflow* avec ce numéro. GitHub fabrique
+l'installateur (`installation/`) et prépare une release en brouillon, à relire puis publier.
 
 ## Lancer
 
@@ -538,4 +564,5 @@ anglais. Ne collez jamais un journal entier : il contient tout ce que vous avez 
 
 Vocea est sous licence [MIT](LICENSE). Les modèles de reconnaissance
 (Whisper, Vosk, Silero VAD) sont téléchargés à l'installation et gardent leurs
-propres licences.
+propres licences. L'installateur contient [uv](https://github.com/astral-sh/uv) (licence MIT
+ou Apache 2.0), qui installe Python et les modules.
