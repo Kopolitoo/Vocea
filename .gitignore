@@ -31,6 +31,9 @@ config/vocabulaire_dragon.yaml
 # vos réglages (menus de l'icône) : reglages.yaml est la référence publiée
 config/reglages_perso.yaml
 config/listes.yaml
+# vos macros enregistrées (positions propres à votre écran, appelées par commandes.yaml) ;
+# les exemples déjà publiés (pixel_*.json) restent suivis
+macros/*.json
 
 # Assistant UIAccess compilé (signé localement, installé dans Program Files)
 outils/acces/build/
