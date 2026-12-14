@@ -13,6 +13,11 @@ param([switch]$SiBesoin)
 $ErrorActionPreference = "Stop"
 $here = $PSScriptRoot
 $vocea = (Resolve-Path "$here\..\..").Path.TrimEnd("\")       # dossier de Vocea (seul appelant accepté)
+if ($SiBesoin) {
+    # Lancé par l'installateur, sans fenêtre : le détail va dans logs\assistant.log.
+    New-Item -ItemType Directory -Force "$vocea\logs" | Out-Null
+    Start-Transcript -Path "$vocea\logs\assistant.log" -Force | Out-Null
+}
 $installe = Join-Path $env:ProgramFiles "Vocea"
 $sha = [System.Security.Cryptography.SHA256]::Create()
 $octets = [IO.File]::ReadAllBytes("$here\VoceaAcces.cs") + [IO.File]::ReadAllBytes("$here\VoceaAcces.manifest")

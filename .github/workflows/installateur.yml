@@ -109,6 +109,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Write-Host "::error::Vocea ne se charge pas."; exit 1 }
           Pop-Location
           # L'assistant d'accessibilité (case cochée par défaut) : installé, et obéissant à ce dossier.
+          Get-Content "$app\logs\assistant.log" -ErrorAction SilentlyContinue
           if (-not (Test-Path "$env:ProgramFiles\Vocea\VoceaAcces.exe")) { Write-Host "::error::Assistant d'accessibilité absent."; exit 1 }
           Get-Content "$env:ProgramFiles\Vocea\autorise.txt"
           if ((Get-Content "$env:ProgramFiles\Vocea\autorise.txt" -Raw).Trim() -ne $app) { Write-Host "::error::L'assistant n'obéit pas à $app."; exit 1 }
