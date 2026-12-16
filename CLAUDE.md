@@ -64,6 +64,13 @@ du regard, `D:\TRAVAIL\YEUX\Prunel`) sont ses moyens principaux d'utiliser l'ord
   processus `pythonw.exe -m vocea` (le lanceur du `.venv` et son enfant), lancer le Vocea voulu
   (`.venv\Scripts\pythonw.exe -m vocea` depuis son dossier) et vérifier « Prêt (actif) » dans
   son `logs/vocea.log`. Toujours finir en relançant le Vocea installé.
+- **Publier une version** (mise à jour, release) : numéro dans `vocea/__init__.py`, workflow
+  *Installateur* sur GitHub, relire puis publier la release (README, « Publier une version »).
+  **Ensuite, une fois le setup publié, mettre à jour le site kopol.xyz** (`D:\TRAVAIL\KOPOL.XYZ`,
+  suivre son `CLAUDE.md`) : pages `vocea/index.html` et `en/vocea/index.html`, liens
+  `…/releases/download/vX.Y.Z/Vocea-X.Y.Z-setup.exe`, nom du fichier, « Version … », et textes ou
+  captures si des fonctions ont changé. Vérifier que le lien du setup répond avant de fusionner
+  la pull request du site : la fusion le met en ligne chez OVH.
 - Toujours dire ce qui n'a pas été testé, ne jamais promettre un comportement non vérifié.
 - Feuille de route : en bas de `README.md`. Une étape par commit (ou par branche).
 
