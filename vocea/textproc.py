@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 from .config import normalize_phrase, strip_accents
-from .nombres import decimals, spoken_decimal, to_digits
+from .nombres import dates, decimals, spoken_decimal, to_digits
 
 # Ponctuation dictée « à la Dragon ». Modifiable dans reglages.yaml (texte.ponctuation_dictee).
 DEFAULT_SPOKEN: dict[str, str] = {
@@ -150,6 +150,7 @@ class TextProcessor:
         self.nbsp = " " if t.get("espace_insecable") else " "
         self.final_period = t.get("point_final", "garder")
         self.digits = str(t.get("nombres", "chiffres")).lower() != "lettres"
+        self.date_fmt = str(t.get("format_date", "JJ/MM/AAAA") or "aucun")
         self.dec_sep = "," if str(t.get("separateur_decimal", ".")).strip() in (",", "virgule") else "."
 
         spoken = dict(DEFAULT_SPOKEN)
@@ -336,6 +337,7 @@ class TextProcessor:
         text = self._apply_spoken(text)
         if self.digits:
             text = to_digits(text)
+        text = dates(text, self.date_fmt)
         text = decimals(text, self.dec_sep)
         if self._case_re is not None:
             text = self._case_re.sub(lambda m: self._case.get(m.group(1).lower(), m.group(1)), text)

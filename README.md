@@ -552,8 +552,9 @@ Essais réels, à lancer à la main (micro, GPU, fichiers WAV ou vraie souris) :
      dans le journal (Vosk, sons appris) avant de changer les seuils.
 5. Ignorer ce qui est dit à l'enceinte Alexa : une phrase qui commence par « Alexa » n'est
    ni écrite ni prise pour une commande (et la suite, tant que l'enceinte répond).
-6. Dates : « 04 01 2027 » dicté en chiffres → 04/01/2027 ; « lundi 4 janvier 2027 » reste
-   en toutes lettres (le nombre en chiffres).
+6. ~~Dates : « 0302-1980 », « 04 01 2027 » écrits par Whisper → 03/02/1980, 04/01/2027 ;
+   format au choix (réglage `format_date`, menu de l'icône → Format des dates)~~ Fait.
+   « lundi 4 janvier 2027 » reste en toutes lettres (le nombre en chiffres).
 7. Fenêtre lancée en administrateur au premier plan : ~~les clics passent par l'assistant
    d'accessibilité~~ Fait. Reste : les raccourcis et la dictée dans cette fenêtre.
 8. Manuel d'utilisation avec captures d'écran, voire courtes vidéos.

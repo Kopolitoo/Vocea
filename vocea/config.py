@@ -102,6 +102,7 @@ DEFAULT_SETTINGS: dict = {
         "ponctuation_auto": "toute",
         "nombres": "chiffres",
         "separateur_decimal": ".",
+        "format_date": "JJ/MM/AAAA",
         "ponctuation_dictee": {},
         "point_final_dicte": ["point"],
         "ponctuation_alias": {},

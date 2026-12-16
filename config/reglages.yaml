@@ -85,6 +85,8 @@ texte:
   nombres: chiffres           # chiffres (« vingt-deux » -> 22, « troisième » -> 3e, « zéro six douze » -> 06 12)
                               # | lettres (tels que Whisper les écrit)
   separateur_decimal: "."     # "." -> 27.8 ; "," -> 27,8 (aussi « 2600 euros 80 » -> 2600.80 euros)
+  format_date: JJ/MM/AAAA     # dates en chiffres (« 0302-1980 », « 03-02-1980 ») -> 03/02/1980 ;
+                              # aussi JJ-MM-AAAA, JJ.MM.AAAA, AAAA-MM-JJ, ou aucun (telles que Whisper les écrit)
   # Ces réglages sont aussi dans le menu de l'icône → Réglages rapides.
   point_final_dicte: ["point"]   # dit en fin de phrase -> « . »
   # Ponctuation dictée en plus de celle par défaut (virgule, point à la ligne, à la ligne,
