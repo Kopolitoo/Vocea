@@ -63,6 +63,8 @@ les modèles, mais garde vos fichiers personnels (commandes, vocabulaire, régla
 **Publier une version** : mettre le numéro dans `vocea/__init__.py`, puis sur GitHub,
 onglet *Actions* → *Installateur* → *Run workflow* avec ce numéro. GitHub fabrique
 l'installateur (`installation/`) et prépare une release en brouillon, à relire puis publier.
+Une fois la release publiée, mettre à jour la page Vocea de [kopol.xyz](https://kopol.xyz)
+(lien de téléchargement et numéro de version).
 
 ## Lancer
 
