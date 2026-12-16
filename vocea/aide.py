@@ -113,6 +113,10 @@ def build_sections(cfg) -> list[tuple[str, list[tuple[str, str]]]]:
                            ("vingt pour cent", "20 %"),
                            ("vingt-sept virgule huit", f"27{sep}8"),
                            ("zéro six douze trente-quatre…", "06 12 34…")]
+    from .nombres import dates
+    exemple = dates("0302-1980", t.get("format_date", "JJ/MM/AAAA"))
+    if exemple != "0302-1980":
+        sec["Nombres"].append(("une date (Whisper écrit « 0302-1980 »)", exemple))
     else:
         sec["Nombres"].append(("(réglage « nombres : lettres »)", "Les nombres restent comme Whisper les écrit"))
     by_result: dict[str, list[str]] = {}

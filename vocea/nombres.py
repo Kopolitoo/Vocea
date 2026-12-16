@@ -167,3 +167,34 @@ def to_digits(text: str) -> str:
     out = re.sub(r"(\d(?:,\s*|\s+(?:et|ou|à)\s+))une?(?![\w-])", r"\g<1>1", out, flags=re.IGNORECASE)
     out = _PCT.sub(r"\1 %", out)
     return re.sub(r"(?<!\w)pourcent(?!\w)", "pour cent", out)
+
+
+# Dates en chiffres, telles que Whisper les écrit, remises en JJ/MM/AAAA :
+# « 0302-1980 », « 03-02-1980 », « 3.2.1980 », « 03, 02, 1980 », « 0 3 0 2 1980 » -> « 03/02/1980 ».
+# L'année doit compter 4 chiffres (19xx ou 20xx) et le jour et le mois être plausibles,
+# pour ne toucher ni aux numéros de téléphone ni aux autres nombres.
+_AN = r"((?:19|20)\d{2})"
+_SEP = r"(?:\s*[-./,]\s*|\s+)"
+_DATE_COLLEE = re.compile(rf"(?<![\w/.,-])(\d{{2}})(\d{{2}}){_SEP}{_AN}(?![\w/-]|[.,]\d)")
+_DATE_SEPAREE = re.compile(rf"(?<![\w/.,-])(\d{{1,2}}){_SEP}(\d{{1,2}}){_SEP}{_AN}(?![\w/-]|[.,]\d)")
+_DATE_CHIFFRES = re.compile(rf"(?<![\w/.,-])(\d) (\d) (\d) (\d)\s+{_AN}(?![\w/-]|[.,]\d)")
+
+
+def dates(text: str, modele: str = "JJ/MM/AAAA") -> str:
+    """« 0302-1980 » / « 03-02-1980 » / « 0 3 0 2 1980 » -> « 03/02/1980 » (selon `modele`,
+    fait de JJ, MM et AAAA ; « aucun » ou vide : dates laissées telles que Whisper les écrit)."""
+    modele = str(modele or "").strip()
+    if not modele or modele.lower() in ("aucun", "non", "false"):
+        return text
+
+    def date(jour: str, mois: str, an: str, brut: str) -> str:
+        j, m = int(jour), int(mois)
+        if not (1 <= j <= 31 and 1 <= m <= 12):
+            return brut
+        return (modele.replace("AAAA", an).replace("aaaa", an)
+                .replace("MM", f"{m:02d}").replace("mm", f"{m:02d}")
+                .replace("JJ", f"{j:02d}").replace("jj", f"{j:02d}"))
+
+    text = _DATE_CHIFFRES.sub(lambda m: date(m[1] + m[2], m[3] + m[4], m[5], m[0]), text)
+    text = _DATE_COLLEE.sub(lambda m: date(m[1], m[2], m[3], m[0]), text)
+    return _DATE_SEPAREE.sub(lambda m: date(m[1], m[2], m[3], m[0]), text)

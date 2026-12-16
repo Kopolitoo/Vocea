@@ -267,6 +267,12 @@ class Tray:
             M("Séparateur décimal", pystray.Menu(
                 radio("Point (27.8)", "separateur_decimal", ".", "."),
                 radio("Virgule (27,8)", "separateur_decimal", ",", "."))),
+            M("Format des dates", pystray.Menu(
+                radio("03/02/1980", "format_date", "JJ/MM/AAAA", "JJ/MM/AAAA"),
+                radio("03-02-1980", "format_date", "JJ-MM-AAAA", "JJ/MM/AAAA"),
+                radio("03.02.1980", "format_date", "JJ.MM.AAAA", "JJ/MM/AAAA"),
+                radio("1980-02-03", "format_date", "AAAA-MM-JJ", "JJ/MM/AAAA"),
+                radio("Telles que Whisper les écrit", "format_date", "aucun", "JJ/MM/AAAA"))),
         )
 
     def _import(self, kind: str) -> None:
