@@ -437,9 +437,12 @@ travail »). Choisissez des sons bien distincts : « toc » se confond avec « t
 Mesuré sur 620 enregistrements courts (chaque prise comparée aux autres) : pam, clic, bim,
 dot, chut, dodo, cancel reconnus 5 fois sur 5, coma 4 sur 5, aucun déclenchement à tort hors
 « tac » pris pour « toc ». Environ 40 ms par son court. Pas encore essayé au micro.
-Limite : le détecteur de parole (Silero) déclenche l'écoute. Sur des sons synthétiques, il
-ignore un bip pur et un claquement, mais laisse passer une note grave à la bouche. Si vos vrais
-bruits sont ignorés, il faudra un déclenchement au volume (pas encore fait).
+**Écoute au volume** : le détecteur de parole (Silero) se déclenche parfois trop tard ou pas du
+tout sur une voix fatiguée (début du « pam » coupé). Un son bref et isolé est donc aussi repéré à
+son volume, et comparé aux sons appris seulement, avec un seuil strict (`seuil_volume` 0.08) ; la
+dictée n'est pas concernée. Le journal note « Son au volume ». Réglages `sons_au_volume`,
+`volume_ecart_db`, `volume_min_db`, `volume_duree_max_ms` (section `detection_parole`). Limite : un
+bruit sans rien d'une voix (bip pur, claquement) reste ignoré.
 
 **Apprentissage en route** : quand le son appris n'a pas reconnu votre « pam » mais que Vosk en
 est sûr (confiance 0.95 ou plus), ce pam devient une prise de plus (fichier `auto_…`, 40 au
@@ -451,14 +454,25 @@ retenus sont gardés dans `data/sons/_a_verifier` (300 au plus) pour mesurer et 
 prise de parole (`detection_parole: duree_min_ms`, 150 ms) ; il était jeté sans trace. Dès
 64 ms (`son_court_min_ms`), il est maintenant comparé aux sons appris, et à eux seuls : jamais
 de dictée ni de Vosk ou Whisper pour un son si bref. Le seuil est plus strict (`seuil_court`
-0.08) : à 0.12, 5 bouts de parole ordinaire sur 173 passaient pour « pam ». Le journal note
+0.08). Le journal note
 chaque son bref proche d'un son appris (« Son court … »), pour compter ces ratés. Dans
 « Apprendre un son », ces sons brefs sont aussi enregistrés : apprenez quelques « pam »
 rapides et chuchotés.
 
+**Bruit de fond** : la comparaison retire le bruit de fond du micro. Sans cela, des prises faites
+avec la réduction de bruit de Windows ne ressemblaient plus aux « pam » dits sans elle (ou
+l'inverse, par exemple après une mise à jour), et il fallait répéter.
+
+**Reconnu de justesse** : quand le son appris est le plus proche, mais qu'un autre mot n'est pas
+loin, Vosk écoute aussi. S'il entend une autre commande (« page en bas »), c'est elle ; sinon
+c'est le son appris (« Son appris de justesse » dans le journal), au lieu d'être jeté comme bruit
+ou dicté. Réglages `seuil_doute` (0.12 ; 0 pour ne plus le faire) et `marge_doute` (1.0). Un son qui
+allait être jeté comme bruit a une dernière chance, plus souple (`seuil_jete`, `marge_jete`).
+
 Rangement : `data/sons/` (jamais dans git). Réglages `sons_appris` dans `reglages_perso.yaml` :
-`actif`, `seuil` (0.2 ; plus petit = plus strict), `duree_max_s` (2 s), `prises` (10),
-`apprendre_en_route`, `confiance_vosk` (0.95), `garder_hesitations`, `sons_courts`, `seuil_court`.
+`actif`, `seuil` (0.15 ; plus petit = plus strict), `duree_max_s` (2 s), `prises` (10),
+`apprendre_en_route`, `confiance_vosk` (0.95), `garder_hesitations`, `sons_courts`,
+`seuil_court`, `seuil_volume`, `seuil_doute`, `marge_doute`.
 
 Menu de l'icône → **Votre voix** : ces fenêtres, le total enregistré
 (collecte, prononciations, lectures guidées et sons appris) et le dossier des enregistrements.

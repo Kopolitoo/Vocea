@@ -337,6 +337,7 @@ class Engine:
             self.text.update(self.cfg.settings, self.cfg.case_words, self.cfg.vocab_replacements)
             self._rebuild_grammar()
             self.audio.segmenter.update(self.cfg.section("detection_parole"))
+            self.audio.volume.update(self.cfg.section("detection_parole"))
 
     # -- domotique (Nestor) ------------------------------------------------
     def _charger_listes_nestor(self) -> bool:
@@ -657,6 +658,12 @@ class Engine:
 
     def handle(self, seg, info: dict | None = None) -> None:
         info = info or {}
+        if info.get("volume"):
+            vu = getattr(self, "_vu", None)        # dernier segment du VAD : (premier bloc, dernier bloc)
+            if vu and not self._rejete and info["blocs"][0] <= vu[1] and info["blocs"][1] >= vu[0]:
+                return                             # ce son a déjà servi (commande ou dictée)
+        else:
+            self._vu, self._rejete = info.get("blocs"), False
         dur = len(seg) / 16000
         ccfg = self.cfg.section("commandes")
         conf_min = float(ccfg.get("confiance_min", 0.8))
@@ -679,13 +686,20 @@ class Engine:
             if self._learn_transcribe:
                 text, _ = self.asr.transcribe(seg, hotwords=self.cfg.hotwords())
                 log.info("Apprentissage, entendu : %s", text)
-            cb(seg, text)
+            son = info.get("son")
+            cb(seg if self._learn_transcribe or son is None else son, text)
             return
 
         if info.get("court"):
             self._handle_short(seg, info, sysmap, cmds, hwnd, exe)
             return
-        hit = self._match_sound(seg)
+        hit = doute = jete = None
+        if info.get("son") is not None:            # le son entier : le VAD coupe parfois le début
+            hit = self._match_sound(info["son"], seuil=self._seuil_volume(), noter=False)
+        if not hit:
+            hit = self._match_sound(seg)
+            doute = None if hit else self._son_probable()
+            jete = None if hit else self._son_probable(cle="jete")
         if self.state == ASLEEP:
             wake = {p for p, a in sysmap.items() if a == "reveil"}
             if hit and normalize_phrase(hit["commande"]) in wake:
@@ -764,10 +778,18 @@ class Engine:
             phrase, conf = "", 0.0
         vosk_phrase, vosk_conf = phrase, conf     # gardés pour l'accord avec Whisper (étape 4)
 
+        # 1 bis) Vosk n'a pas trouvé d'autre commande et le son le plus proche est un son appris :
+        # c'est lui. Avant, ces « pam » partaient en « bruit » ou en dictée, et il fallait les redire.
+        if doute and self._run_sound(doute, seg, info, sysmap, cmds, hwnd, exe):
+            return
+
         # trop peu de voix réelle (bruit bref) : pas de dictée
         min_voice = float(self.cfg.section("detection_parole").get("voix_min_dictee_ms", 250))
         if info.get("voix_ms", 1e9) < min_voice:
+            if jete and self._run_sound(jete, seg, info, sysmap, cmds, hwnd, exe):
+                return                  # il allait être jeté : autant suivre la ressemblance
             log.info("Ignoré (bruit, %.0f ms de voix)", info["voix_ms"])
+            self._rejete = True
             self._diag(seg, info, type="bruit", vosk=phrase)
             return
 
@@ -787,6 +809,9 @@ class Engine:
         if text and self._take_choice(text, final=not hallu):   # « numéro 2 » après les pastilles
             return
         if hallu:
+            if why == "bruit" and jete and self._run_sound(jete, seg, info, sysmap, cmds, hwnd, exe):
+                return
+            self._rejete = True
             # même phrase redite (filtrée comme « répétition ») : c'est peut-être une commande mal comprise
             if why == "répétition" and self._offer_commands(text, hwnd, cmds, sysmap):
                 return
@@ -951,14 +976,27 @@ class Engine:
     def _handle_short(self, seg, info: dict, sysmap: dict, cmds: dict, hwnd: int, exe: str) -> None:
         """Son plus bref que la durée minimale de dictée (avant : jeté sans trace). Un « pam »
         rapide ou chuchoté tombait là : on ne le compare qu'aux sons appris, avec un seuil plus
-        strict, et on le note dans le journal pour compter ces ratés."""
+        strict, et on le note dans le journal pour compter ces ratés. Même chose pour un son repéré
+        au volume seulement (`info["volume"]`), qui doit ressembler nettement : le VAD n'y a pas
+        entendu de parole. En cas de doute sur un son court, Vosk départage."""
+        self._rejete = not info.get("volume")
         scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
         if not scfg.get("sons_courts", True) or not self.sons.sounds:
             return
-        hit = self._match_sound(seg, seuil=float(scfg.get("seuil_court", 0.08)))
+        seuil = self._seuil_volume() if info.get("volume") else float(scfg.get("seuil_court", 0.08))
+        hit = self._match_sound(seg, seuil=seuil)
         last = self.sons.last
+        if not hit and self.state == ACTIVE and not info.get("volume"):
+            hit = self._son_probable(seuil)
+            if hit:
+                phrase, conf = self.vosk.recognize(seg)
+                conf_min = float(self.cfg.section("commandes").get("confiance_min", 0.8))
+                if phrase and conf >= conf_min and self._command_key(phrase) != self._command_key(hit["commande"]):
+                    log.info("Vosk entend plutôt « %s » (confiance %.2f) : son non retenu", phrase, conf)
+                    hit = None
         if last and last["distance"] <= 0.3:
-            log.info("Son court (voix %.0f ms) : « %s » à %.3f (rival « %s » à %.3f)%s", info.get("voix_ms", 0),
+            log.info("Son %s (voix %.0f ms) : « %s » à %.3f (rival « %s » à %.3f)%s",
+                     "au volume" if info.get("volume") else "court", info.get("voix_ms", 0),
                      last["nom"], last["distance"], last.get("rival", ""), last["suivant"],
                      " : retenu" if hit else "")
         if not hit:
@@ -969,20 +1007,40 @@ class Engine:
                 self.set_state(ACTIVE)
             return
         if self.state == ACTIVE:
+            self._rejete = False
             self._run_sound(hit, seg, info, sysmap, cmds, hwnd, exe)
 
-    def _match_sound(self, seg, seuil: float | None = None) -> dict | None:
+    def _seuil_volume(self) -> float:
+        scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
+        return float(scfg.get("seuil_volume", 0.08))
+
+    def _son_probable(self, seuil: float | None = None, cle: str = "doute") -> dict | None:
+        """Le dernier son comparé, s'il ressemble surtout à un son appris sans que ce soit net
+        (un autre mot n'est pas loin) : retenu seulement si Vosk n'entend pas d'autre commande.
+        `cle` = "jete" : règle plus souple, pour un son qui serait sinon jeté comme bruit."""
+        from .sons_appris import DIST_MIN
+        scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
+        last = self.sons.last
+        if not scfg.get("actif", True) or not last:
+            return None
+        s_max, marge = {"doute": (0.12, 1.0), "jete": (0.1, 0.8)}[cle]
+        if last["distance"] > min(seuil or 1.0, float(scfg.get("seuil_" + cle, s_max))) \
+                or last["suivant"] < max(last["distance"], DIST_MIN) * float(scfg.get("marge_" + cle, marge)):
+            return None
+        return {**last, "doute": True}
+
+    def _match_sound(self, seg, seuil: float | None = None, noter: bool = True) -> dict | None:
         scfg = self.cfg.section("sons_appris") if hasattr(self.cfg, "section") else {}
         if not scfg.get("actif", True) or not self.sons.sounds:
             return None
         t0 = time.perf_counter()
         try:
-            hit = self.sons.match(seg, seuil=float(scfg.get("seuil", 0.2)) if seuil is None else seuil)
+            hit = self.sons.match(seg, seuil=float(scfg.get("seuil", 0.15)) if seuil is None else seuil)
         except Exception:
             log.exception("Sons appris : comparaison impossible")
             return None
         last = self.sons.last
-        if last and not hit and last["distance"] <= float(scfg.get("seuil", 0.2)) * 1.5:
+        if noter and last and not hit and last["distance"] <= float(scfg.get("seuil", 0.2)) * 1.5:
             log.info("Son « %s » proche mais pas retenu (distance %.3f, « %s » à %.3f)",
                      last["nom"], last["distance"], last.get("rival", ""), last["suivant"])
             if scfg.get("garder_hesitations", True) and last["distance"] <= float(scfg.get("seuil", 0.2)):
@@ -1032,8 +1090,9 @@ class Engine:
     def _run_sound(self, hit: dict, seg, info: dict, sysmap: dict, cmds: dict, hwnd: int, exe: str) -> bool:
         """Lance la commande d'un son appris. False si cette commande n'existe pas (ici)."""
         p = normalize_phrase(hit["commande"])
-        log.info("Son appris « %s » (distance %.3f, « %s » à %.3f, %.0f ms) -> %s",
-                 hit["nom"], hit["distance"], hit.get("rival", ""), hit["suivant"], hit.get("ms", 0), p)
+        log.info("Son appris%s « %s » (distance %.3f, « %s » à %.3f, %.0f ms) -> %s",
+                 " de justesse" if hit.get("doute") else "", hit["nom"], hit["distance"], hit.get("rival", ""),
+                 hit["suivant"], hit.get("ms", 0), p)
         self._diag(seg, info, type="son", son=hit["nom"], commande=p, distance=hit["distance"], app=exe)
         if p in sysmap or p in cmds:
             self._execute(p, sysmap, cmds)

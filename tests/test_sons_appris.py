@@ -405,3 +405,140 @@ def test_segmenteur_garde_les_sons_courts_a_part():
     for _ in range(11):
         seg.feed(np.zeros(CHUNK, np.float32))
     assert seg.short is None
+
+
+def test_bruit_de_fond_sans_effet_sur_la_comparaison(tmp_path):
+    """22/12/2026 : Windows ne filtrait plus le bruit du micro, et les « pam » ne ressemblaient
+    plus aux prises faites avec le filtre (silence parfait autour du son)."""
+    r = np.random.default_rng(3)
+    propre = glissando(amp=0.05)
+    propre[:3500] = 0.0
+    propre[-3500:] = 0.0
+    bruyant = propre + r.normal(0, 0.0025, len(propre)).astype(np.float32)
+    d = float(distances(features(bruyant), [features(propre)])[0])
+    autre = float(distances(features(bruyant), [features(bip(amp=0.05))])[0])
+    assert d < 0.05 and autre > 3 * d
+
+
+def _moteur_en_doute(monkeypatch, tmp_path, vosk, distance=0.08, suivant=0.09):
+    cmds = {"pam": {"touches": "ctrl+z"}, "page en bas": {"touches": "pagedown"}}
+    e, touches, out = moteur(monkeypatch, tmp_path, cmds)
+    e.sons.set_sound("bip", "pam")
+
+    def match(audio, seuil=0.2, min_prises=3):
+        e.sons.last = {"nom": "bip", "commande": "pam", "distance": distance, "suivant": suivant, "rival": "go"}
+        return None
+    e.sons.match = match
+    e.sons.save_hesitation = lambda *a: None
+
+    class Vosk:
+        def recognize(self, seg, wake_only=False):
+            return vosk
+    e.vosk = Vosk()
+    return e, touches, out
+
+
+def test_son_de_justesse_retenu_si_vosk_n_entend_rien(monkeypatch, tmp_path):
+    """« pam » le plus proche, mais de peu : il partait en « bruit » et il fallait le redire."""
+    for vosk in (("", 0.0), ("alba", 0.88), ("page en bas", 0.4)):
+        e, touches, out = _moteur_en_doute(monkeypatch, tmp_path, vosk)
+        e.handle(bip(), {"voix_ms": 128, "proba_moy": 0.8, "fin": 1.0})
+        assert touches == ["ctrl+z"] and out == [], vosk
+
+
+def test_son_de_justesse_laisse_la_place_a_une_autre_commande(monkeypatch, tmp_path):
+    e, touches, out = _moteur_en_doute(monkeypatch, tmp_path, ("page en bas", 0.97))
+    e.handle(bip(), {"voix_ms": 500, "proba_moy": 0.8, "fin": 1.0})
+    assert touches == ["pagedown"]
+
+
+def test_son_trop_loin_ou_rival_plus_proche_pas_retenu(monkeypatch, tmp_path):
+    for d, s in ((0.13, 0.14), (0.08, 0.06)):
+        e, touches, out = _moteur_en_doute(monkeypatch, tmp_path, ("", 0.0), d, s)
+        e.handle(bip(), {"voix_ms": 128, "proba_moy": 0.8, "fin": 1.0})
+        assert touches == [] and out == []
+
+
+def _flux(ecouteur, audio):
+    from vocea.audio import CHUNK
+    out = []
+    for i in range(0, len(audio) - CHUNK, CHUNK):
+        out += ecouteur._decouper(audio[i:i + CHUNK])
+    return out
+
+
+def _ecouteur(probas, **cfg):
+    """Découpage réel, avec un VAD dont les probabilités sont données bloc par bloc."""
+    from vocea.audio import AudioListener, Segmenter, SonsAuVolume
+
+    class FauxVAD:
+        def __init__(self):
+            self.n = -1
+
+        def __call__(self, chunk):
+            self.n += 1
+            return probas(self.n)
+
+        def reset(self):
+            pass
+    e = AudioListener.__new__(AudioListener)
+    e.segmenter, e.volume = Segmenter(FauxVAD(), cfg), SonsAuVolume(cfg)
+    return e
+
+
+def _au_milieu(son):
+    return np.concatenate([silence(1.5), son, silence(1.5)]).astype(np.float32)
+
+
+def test_son_rate_par_le_vad_repere_au_volume():
+    """Voix faible : le VAD ne se déclenche pas (0,3), le son est quand même proposé aux sons appris."""
+    segs = _flux(_ecouteur(lambda n: 0.3), _au_milieu(bip()))
+    assert len(segs) == 1
+    audio, info = segs[0]
+    assert info["volume"] and info["court"] and 0.3 <= len(audio) / SR <= 0.8
+    assert _flux(_ecouteur(lambda n: 0.3, sons_au_volume=False), _au_milieu(bip())) == []
+    assert _flux(_ecouteur(lambda n: 0.01), _au_milieu(bip())) == []       # rien d'une voix (bip de Windows)
+    assert _flux(_ecouteur(lambda n: 0.3), _au_milieu(bip(dur=2.0))) == []  # trop long
+
+
+def test_debut_coupe_par_le_vad_retrouve():
+    """Le VAD se déclenche à la fin du son : le son entier est joint au segment, sans doublon."""
+    son = _au_milieu(bip(dur=0.6))                  # son de 1,75 s à 2,35 s, soit les blocs 54 à 73
+    segs = _flux(_ecouteur(lambda n: 0.9 if 68 <= n <= 74 else 0.2, preroll_ms=64), son)
+    assert len(segs) == 1
+    seg, info = segs[0]
+    assert "volume" not in info
+    d_seg = float(distances(features(info["son"]), [features(bip(dur=0.6))])[0])
+    assert d_seg < 0.05 and len(features(info["son"])) > len(features(seg)) + 20
+
+
+def test_son_au_volume_ne_clique_pas_deux_fois(monkeypatch, tmp_path):
+    e, touches, out = moteur(monkeypatch, tmp_path, {"pam": {"touches": "ctrl+z"}})
+    e.sons.set_sound("bip", "pam")
+    for a in takes(bip, 5, f=1000.0):
+        e.sons.add_take("bip", a)
+    vad = {"voix_ms": 300, "proba_moy": 0.9, "fin": 1.0, "blocs": (10, 40)}
+    volume = {"voix_ms": 0.0, "proba_moy": 0.0, "fin": 1.1, "court": True, "volume": True, "blocs": (12, 25)}
+    e.handle(bip(1003.0), dict(vad))
+    e.handle(bip(1003.0), dict(volume))
+    assert touches == ["ctrl+z"]                             # même son : une seule commande
+    e.handle(bip(1003.0), {**volume, "blocs": (60, 75)})
+    assert touches == ["ctrl+z"] * 2                          # un autre son, plus tard
+    e.handle(glissando(), {**vad, "voix_ms": 96, "blocs": (90, 120)})      # bout de son jeté (bruit)
+    e.handle(bip(1003.0), {**volume, "blocs": (92, 110)})
+    assert touches == ["ctrl+z"] * 3                          # le son entier est repris
+
+
+def test_son_qui_allait_etre_jete(monkeypatch, tmp_path):
+    """Rival un peu plus proche, mais Vosk ne l'entend pas et le son partait à la poubelle : pam.
+    Une vraie phrase, elle, reste dictée."""
+    e, touches, out = _moteur_en_doute(monkeypatch, tmp_path, ("alba", 0.88), 0.076, 0.064)
+    e.handle(bip(), {"voix_ms": 128, "proba_moy": 0.8, "fin": 1.0})
+    assert touches == ["ctrl+z"]
+
+    class Whisper:
+        def transcribe(self, seg, hotwords="", prompt=""):
+            return "Bonjour tout le monde", {"duree_audio": 1.0, "temps": 0.1, "no_speech": 0.0, "logprob": -0.1}
+    e.asr = Whisper()
+    e.handle(bip(), {"voix_ms": 600, "proba_moy": 0.9, "fin": 9.0})
+    assert touches == ["ctrl+z"] and "onjour tout le monde" in "".join(out)

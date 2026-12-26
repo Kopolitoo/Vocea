@@ -23,6 +23,10 @@ detection_parole:
   preroll_ms: 250
   duree_min_ms: 150           # plus court : pas de dictée ni de commande Vosk…
   son_court_min_ms: 64        # …mais dès ceci, comparé aux sons appris (sons_appris: sons_courts)
+  sons_au_volume: true        # sons appris repérés aussi au volume, quand le détecteur de parole les rate
+  volume_ecart_db: 12         # son au moins 12 dB au-dessus du bruit de fond…
+  volume_min_db: -48          # …et jamais sous ce niveau
+  volume_duree_max_ms: 1100   # plus long : ce n'est pas un son bref
   duree_max_s: 30
   voix_min_dictee_ms: 250     # en dessous (bruit bref : ventre, clavier…), pas de dictée ; les commandes restent possibles
 
@@ -152,14 +156,19 @@ collecte:
 # (bip, note à la bouche, claquement de consonne) comparé à vos propres prises, avant Vosk et Whisper
 sons_appris:
   actif: true
-  seuil: 0.2                  # distance maximale avec vos prises (plus petit = plus strict)
+  seuil: 0.15                 # distance maximale avec vos prises (plus petit = plus strict)
   duree_max_s: 2.0            # au-delà, ce n'est pas un son court : Vosk et Whisper s'en chargent
   prises: 10                  # nombre de prises proposé quand vous apprenez un son
   apprendre_en_route: true    # un « pam » sûr pour Vosk (confiance_vosk) devient une prise de « pam » (40 au plus)
   confiance_vosk: 0.95
   garder_hesitations: true    # sons proches mais pas retenus gardés dans data/sons/_a_verifier (300 au plus)
   sons_courts: true           # sons trop brefs pour la dictée (« pam » rapide, chuchoté) : comparés aux sons appris
-  seuil_court: 0.08           # plus strict : à 0,12, 5 bouts de parole sur 173 passaient pour « pam »
+  seuil_court: 0.08           # plus strict que « seuil » : il y a peu de son à comparer
+  seuil_volume: 0.08          # sons repérés au volume (detection_parole: sons_au_volume) : ressemblance nette
+  seuil_doute: 0.12           # son appris le plus proche, mais de peu : retenu jusqu'à cette distance…
+  marge_doute: 1.0            # …si aucun autre mot n'est plus proche et si Vosk n'entend pas d'autre commande
+  seuil_jete: 0.1             # son qui allait être jeté comme bruit : retenu jusqu'à cette distance…
+  marge_jete: 0.8             # …même si un autre mot, que Vosk n'a pas entendu, est un peu plus proche
 
 # Lecture guidée (menu de l'icône)
 lecture:
