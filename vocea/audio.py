@@ -82,7 +82,7 @@ class Segmenter:
     def feed(self, chunk: np.ndarray) -> np.ndarray | None:
         """Ajoute un bloc de 512 échantillons ; renvoie un segment quand il est terminé.
         Les statistiques du segment rendu sont dans `self.last_info`."""
-        p = self.vad(chunk)
+        p = self.p = self.vad(chunk)
         if not self.in_speech:
             self.preroll.append(chunk)
             if p >= self.threshold:
@@ -106,6 +106,7 @@ class Segmenter:
 
         if self.silence >= self.end_chunks or len(self.buf) >= self.max_chunks:
             seg = np.concatenate(self.buf)
+            self.last_len = len(self.buf)
             ok = self.speech_chunks >= self.min_chunks
             ms = CHUNK * 1000 / SAMPLE_RATE
             self.last_info = {"voix_ms": self.voiced * ms,
@@ -121,6 +122,82 @@ class Segmenter:
         return None
 
 
+class SonsAuVolume:
+    """Repère un son bref et isolé (« pam ») à son volume, sans demander au VAD si c'est de la
+    parole : sur une voix fatiguée, il se déclenche trop tard (début du « pam » coupé) ou jamais.
+    Sert seulement aux sons appris ; la dictée et les commandes gardent le découpage du VAD."""
+
+    AVANT = 4            # blocs gardés avant et après le son
+    CALME = 5            # blocs calmes suffisants quand le VAD, lui, a déjà fini
+
+    def __init__(self, cfg: dict) -> None:
+        self.i = 0           # numéro du bloc en cours (continue après une coupure du micro)
+        self.update(cfg)
+        self.reset()
+
+    def update(self, cfg: dict) -> None:
+        ms = CHUNK * 1000 / SAMPLE_RATE
+        self.actif = bool(cfg.get("sons_au_volume", True))
+        self.ecart_db = float(cfg.get("volume_ecart_db", 12))
+        self.min_db = float(cfg.get("volume_min_db", -48))
+        self.proba_min = float(cfg.get("volume_proba_min", 0.1))
+        self.fin = max(1, int(cfg.get("silence_fin_ms", 450) / ms))
+        self.max_blocs = int(float(cfg.get("volume_duree_max_ms", 1100)) / ms)
+
+    def reset(self) -> None:
+        self.hist: deque[np.ndarray] = deque(maxlen=self.max_blocs + self.fin + 2 * self.AVANT + 2)
+        self.db: deque[float] = deque(maxlen=150)          # ~5 s, pour le bruit de fond
+        self.dernier_fort = -10 ** 6
+        self._oublier()
+
+    def _oublier(self) -> None:
+        self.debut = None        # premier bloc fort du son en cours
+        self.isole = False
+        self.pmax = 0.0
+
+    def feed(self, chunk: np.ndarray, p: float) -> bool:
+        """Ajoute un bloc. True quand un son bref et isolé vient de se terminer (voir `prendre`)."""
+        self.i += 1
+        self.hist.append(chunk)
+        db = 20 * np.log10(float(np.sqrt(np.mean(chunk ** 2))) + 1e-9)
+        fond = max(float(np.percentile(self.db, 20)), -70.0) if len(self.db) >= 10 else -60.0
+        self.db.append(db)
+        if db >= max(fond + self.ecart_db, self.min_db):
+            if self.debut is None:
+                self.debut, self.pmax = self.i, 0.0
+                self.isole = self.i - self.dernier_fort > self.fin
+            self.dernier_fort = self.i
+        if self.debut is None:
+            return False
+        self.pmax = max(self.pmax, p)
+        if self.i - self.dernier_fort < self.fin:
+            return False
+        if self._bon():
+            return True
+        self._oublier()
+        return False
+
+    def _bon(self) -> bool:
+        n = self.dernier_fort - self.debut + 1
+        return self.actif and self.isole and 3 <= n <= self.max_blocs and self.pmax >= self.proba_min
+
+    def prendre(self, debut_vad: int | None = None) -> tuple[np.ndarray, tuple[int, int]] | None:
+        """Le son (audio, (premier bloc, dernier bloc)), puis l'oublie. `debut_vad` : premier bloc
+        du segment que le VAD vient de rendre ; le son doit en être le début, et être fini."""
+        if self.debut is None or not self._bon():
+            return None
+        if debut_vad is not None and (self.i - self.dernier_fort < self.CALME
+                                      or self.debut > debut_vad + 12 or self.dernier_fort < debut_vad):
+            return None
+        blocs = list(self.hist)
+        premier = self.i - len(blocs) + 1                  # numéro du plus ancien bloc gardé
+        a = max(0, self.debut - self.AVANT - premier)
+        b = min(len(blocs), self.dernier_fort + self.AVANT + 1 - premier)
+        out = np.concatenate(blocs[a:b]), (self.debut, self.dernier_fort)
+        self._oublier()
+        return out
+
+
 class AudioListener:
     """Ouvre le micro, applique le VAD, pousse les segments dans `out_queue`.
 
@@ -131,6 +208,7 @@ class AudioListener:
         self.out_queue: "queue.Queue[np.ndarray]" = queue.Queue()
         self._raw: "queue.Queue[np.ndarray]" = queue.Queue()
         self.segmenter = Segmenter(SileroVAD(), cfg_vad)
+        self.volume = SonsAuVolume(cfg_vad)
         self.device = device
         self.stream: sd.InputStream | None = None
         self._pending = np.zeros(0, dtype=np.float32)
@@ -170,6 +248,7 @@ class AudioListener:
             self._pending = np.zeros(0, dtype=np.float32)
             self.segmenter._reset()
             self.segmenter.vad.reset()
+            self.volume.reset()
         log.info("Micro fermé")
 
     @property
@@ -191,17 +270,38 @@ class AudioListener:
             while len(self._pending) >= CHUNK:
                 chunk, self._pending = self._pending[:CHUNK], self._pending[CHUNK:]
                 self.level = float(np.sqrt(np.mean(chunk ** 2)))
-                try:
-                    seg = self.segmenter.feed(chunk)
-                except Exception:
-                    log.exception("Erreur VAD")
-                    seg = None
-                if seg is not None:
-                    self.out_queue.put((seg, self.segmenter.last_info))
-                elif self.segmenter.short is not None:
-                    # trop court pour la dictée : seulement pour les sons appris (« pam » bref)
-                    self.out_queue.put(self.segmenter.short)
-                    self.segmenter.short = None
+                for item in self._decouper(chunk):
+                    self.out_queue.put(item)
+
+    def _decouper(self, chunk: np.ndarray) -> list[tuple[np.ndarray, dict]]:
+        """Un bloc de plus : les segments terminés (0, 1 ou 2), avec leurs infos."""
+        s, out = self.segmenter, []
+        try:
+            seg = s.feed(chunk)
+        except Exception:
+            log.exception("Erreur VAD")
+            return []
+        item = (seg, s.last_info) if seg is not None else None
+        if item is None and s.short is not None:
+            # trop court pour la dictée : seulement pour les sons appris (« pam » bref)
+            item, s.short = s.short, None
+        try:
+            fini = self.volume.feed(chunk, s.p)
+            if item is not None:
+                fin = self.volume.i
+                debut = fin - s.last_len + 1
+                item[1]["blocs"] = (debut, fin)
+                son = self.volume.prendre(debut)           # le même son, sans son début coupé
+                if son is not None:
+                    item[1]["son"] = son[0]
+            elif fini and not s.in_speech:
+                son = self.volume.prendre()
+                if son is not None:                        # le VAD n'a rien vu, ou seulement un bout
+                    out.append((son[0], {"voix_ms": 0.0, "proba_moy": 0.0, "fin": time.time(),
+                                         "court": True, "volume": True, "blocs": son[1]}))
+        except Exception:
+            log.exception("Sons au volume")
+        return ([item] if item is not None else []) + out
 
     @property
     def speaking(self) -> bool:

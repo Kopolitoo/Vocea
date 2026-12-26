@@ -31,9 +31,12 @@ log = logging.getLogger(__name__)
 SR = 16000
 _N_FFT, _HOP, _N_MELS = 400, 160, 40         # fenêtres de 25 ms tous les 10 ms
 _FAR = 9.0                                   # distance « rien à voir »
-TRIM_DB = 25.0                               # silence rogné : plus de 25 dB sous le plus fort
+TRIM_DB = 20.0                               # silence rogné : plus de 20 dB sous le plus fort
+PLANCHER_DB = 25.0                           # détails plus faibles que ça (sous le plus fort) : effacés
+BRUIT_X = 1.5                                # bruit de fond retiré (x 1,5), mesuré sur les tranches calmes
 AUTO_MAX = 40                                # prises apprises en route (pam sûrs de Vosk), par son
 VERIFIER_MAX = 300                           # sons hésitants gardés pour mesurer (data/sons/_a_verifier)
+DIST_MIN = 0.02                              # plus proche que ça, deux sons ne se départagent plus
 MARGE = 1.3                                  # le son appris doit être nettement plus proche que le reste
 
 
@@ -63,15 +66,26 @@ _WIN = np.hanning(_N_FFT).astype(np.float32)
 
 def features(audio: np.ndarray) -> np.ndarray | None:
     """Empreinte d'un son : une ligne par 10 ms (spectre log-mel normalisé), silence rogné.
-    None si le son est trop court ou vide."""
+    None si le son est trop court ou vide.
+
+    Insensible au bruit de fond : le 22/12/2026, Windows ne filtrait plus le bruit du micro, et
+    les « pam » du jour ne ressemblaient plus aux prises faites avec le filtre. Le bruit des
+    tranches calmes est donc retiré, puis tout ce qui est trop faible ramené au même plancher."""
     a = np.asarray(audio, dtype=np.float32).ravel()
     if len(a) < _N_FFT * 2 or not np.any(a):
         return None
     n = 1 + (len(a) - _N_FFT) // _HOP
     idx = np.arange(_N_FFT)[None, :] + _HOP * np.arange(n)[:, None]
     spec = np.abs(np.fft.rfft(a[idx] * _WIN, axis=1)) ** 2
-    m = np.log10(spec @ _FB.T + 1e-10)
-    e = 10 * np.log10(spec.sum(axis=1) + 1e-10)       # puissance de chaque tranche, en dB
+    mel = spec @ _FB.T
+    p = mel.sum(axis=1)
+    calme = p <= np.percentile(p, 15)
+    if p[calme].mean() < p.max() / 10:                # sinon le son est tenu du début à la fin (bip)
+        mel = np.maximum(mel - BRUIT_X * mel[calme].mean(axis=0), 0)
+    if mel.max() <= 0:
+        return None
+    e = 10 * np.log10(mel.sum(axis=1) + 1e-10)        # puissance de chaque tranche, en dB
+    m = np.log10(mel + mel.max() * 10 ** (-PLANCHER_DB / 10))
     keep = np.where(e > e.max() - TRIM_DB)[0]          # plus faible que ça : du silence
     m = m[keep[0]:keep[-1] + 1]
     if len(m) < 5:
@@ -368,7 +382,7 @@ class SoundBank:
         nxt, rival = min(rivals) if rivals else (_FAR, "")
         res = {"nom": win["nom"], "commande": win["commande"], "distance": dist, "suivant": nxt, "rival": rival}
         self.last = res
-        if dist > seuil or nxt <= dist * MARGE:
+        if dist > seuil or nxt <= max(dist, DIST_MIN) * MARGE:
             return None
         return res
 
